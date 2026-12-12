@@ -58,4 +58,3 @@ export default function App() {
 
   function ajouter(p: Produit, b: Boutique) {
     setPanier(actuel => {
-      const existe = actuel.find(l =>
