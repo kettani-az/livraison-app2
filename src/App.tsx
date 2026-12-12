@@ -44,6 +44,7 @@ export default function App() {
   const [panier, setPanier] = useState<LignePanier[]>([])
   const [adresse, setAdresse] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  const [telephoneClient, setTelephoneClient] = useState('')
 
   useEffect(() => {
     supabase
@@ -90,6 +91,7 @@ export default function App() {
     setMessage(null)
     if (panier.length === 0) return setMessage('السلة خاوية.')
     if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
+    if (!telephoneClient.trim()) return setMessage('دخل رقم الهاتف.')
 
     for (const g of groupes) {
       const commandeId = crypto.randomUUID()
@@ -98,6 +100,7 @@ export default function App() {
         id: commandeId,
         boutique_id: g.id,
         adresse_livraison: adresse,
+        telephone_client: telephoneClient,
         total: totalLignes(g.lignes),
       })
       if (error) return setMessage('خطأ: ' + error.message)
@@ -115,6 +118,7 @@ export default function App() {
 
     setPanier([])
     setAdresse('')
+    setTelephoneClient('')
     setMessage(
       groupes.length > 1
         ? `تسجلات ${groupes.length} طلبيات (وحدة لكل محل). شكرا!`
@@ -132,6 +136,7 @@ export default function App() {
           <section key={b.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
             <h1>{b.nom}</h1>
             <p>{b.adresse}</p>
+            {b.telephone && <p>للتواصل: {b.telephone}</p>}
             <ul>
               {b.produits.map(p => (
                 <li key={p.id} style={{ marginBottom: 6 }}>
@@ -174,6 +179,12 @@ export default function App() {
           placeholder="عنوان التوصيل"
           value={adresse}
           onChange={e => setAdresse(e.target.value)}
+          style={{ width: '100%', padding: 6, marginTop: 8, boxSizing: 'border-box' }}
+        />
+        <input
+          placeholder="رقم هاتفك (إجباري)"
+          value={telephoneClient}
+          onChange={e => setTelephoneClient(e.target.value)}
           style={{ width: '100%', padding: 6, marginTop: 8, boxSizing: 'border-box' }}
         />
         <button onClick={confirmer} style={{ width: '100%', marginTop: 8, padding: 8 }}>

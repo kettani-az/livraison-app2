@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react'
+import { supabase } from './lib/supabase'
+
+type Ligne = {
+  quantite: number
+  prix_unitaire: number
+  produits: { nom: string } | null
+}
+
+type Commande = {
+  id: string
+  boutique_id: string
+  boutiques: { nom: string } | null
+  adresse_livraison: string
+  total: number
+  statut: string
+  created_at: string
+  commande_items: Ligne[]
+}
+
+const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
+
+const COLONNES = [
+  'id',
+  'boutique_id',
+  'adresse_livraison',
+  'total',
+  'statut',
+  'created_at',
+  'boutiques(nom)',
+  'commande_items(quantite, prix_unitaire, produits(nom))',
+].join(', ')
+
+async function verifierAdmin(userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('admins')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  return !error && !!data
+}
+
+export default function Admin() {
+  const [verification, setVerification] = useState(true)
+  const [ok, setOk] = useState(false)
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
+  const [erreurConnexion, setErreurConnexion] = useState<string | null>(null)
+  const [commandes, setCommandes] = useState<Commande[]>([])
+  const [erreur, setErreur] = useState<string | null>(null)
+  const [boutiqueChoisie, setBoutiqueChoisie] = useState<string>('toutes')
+
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data }) => {
+      const session = data.session
+      setOk(session ? await verifierAdmin(session.user.id) : false)
+      setVerification(false)
+    })
+
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      setOk(session ? await verifierAdmin(session.user.id) : false)
+    })
+
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  async function charger() {
+    const { data, error } = await supabase
+      .from('commandes')
+      .select(COLONNES)
+      .order('created_at', { ascending: false })
+
+    if (error) setErreur(error.message)
+    else setCommandes((data as unknown as Commande[]) ?? [])
+  }
+
+  useEffect(() => {
+    if (ok) charger()
+  }, [ok])
+
+  async function changerStatut(id: string, statut: string) {
+    const { error } = await supabase.from('commandes').update({ statut }).eq('id', id)
+    if (error) setErreur(error.message)
+    else charger()
+  }
+
+  async function connecter() {
+    setErreurConnexion(null)
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password: motDePasse,
+    })
+
+    if (error) {
+      setErreurConnexion('الإيميل ولا كلمة السر غالطين.')
+      return
+    }
+
+    if (!(await verifierAdmin(data.user.id))) {
+      await supabase.auth.signOut()
+      setErreurConnexion('هذا الحساب ماعندوش صلاحية الأدمين.')
+      return
+    }
+
+    setMotDePasse('')
+    setOk(true)
+  }
+
+  async function deconnecter() {
+    await supabase.auth.signOut()
+    setOk(false)
+    setCommandes([])
+  }
+
+  const listeBoutiques = Array.from(
+    new Map(
+      commandes.map(c => [c.boutique_id, c.boutiques?.nom ?? 'بدون اسم'])
+    ).entries()
+  )
+
+  const commandesAffichees =
+    boutiqueChoisie === 'toutes'
+      ? commandes
+      : commandes.filter(c => c.boutique_id === boutiqueChoisie)
+
+  if (verification) {
+    return <p style={{ padding: 16 }}>جاري التحقق...</p>
+  }
+
+  if (!ok) {
+    return (
+      <main style={{ padding: 16 }}>
+        <h1>دخول الأدمين</h1>
+        <input
+          type="email"
+          placeholder="الإيميل"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+        />
+        <br />
+        <input
+          type="password"
+          placeholder="كلمة السر"
+          value={motDePasse}
+          onChange={e => setMotDePasse(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && connecter()}
+        />{' '}
+        <button onClick={connecter}>دخول</button>
+        {erreurConnexion && <p style={{ color: 'red' }}>{erreurConnexion}</p>}
+      </main>
+    )
+  }
+
+  if (erreur) return <p style={{ color: 'red', padding: 16 }}>خطأ: {erreur}</p>
+
+  return (
+    <main style={{ padding: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1>الطلبيات</h1>
+        <button onClick={deconnecter}>خروج</button>
+      </div>
+
+      <select value={boutiqueChoisie} onChange={e => setBoutiqueChoisie(e.target.value)}>
+        <option value="toutes">كل المحلات</option>
+        {listeBoutiques.map(([id, nom]) => (
+          <option key={id} value={id}>{nom}</option>
+        ))}
+      </select>
+
+      {commandesAffichees.length === 0 && <p>ما كاينش طلبيات.</p>}
+
+      {commandesAffichees.map(c => (
+        <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
+          <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
+          <p>
+            <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
+          </p>
+          <p>العنوان: {c.adresse_livraison}</p>
+          <p>المجموع: {c.total} DA</p>
+
+          <ul>
+            {c.commande_items.map((l, i) => (
+              <li key={i}>
+                {l.produits?.nom} × {l.quantite} ({l.prix_unitaire} DA)
+              </li>
+            ))}
+          </ul>
+
+          <label>
+            الحالة:{' '}
+            <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
+              {STATUTS.map(s => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        </section>
+      ))}
+    </main>
+  )
+}

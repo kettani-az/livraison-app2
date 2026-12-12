@@ -12,6 +12,7 @@ type Commande = {
   boutique_id: string
   boutiques: { nom: string } | null
   adresse_livraison: string
+  telephone_client: string | null
   total: number
   statut: string
   created_at: string
@@ -24,6 +25,7 @@ const COLONNES = [
   'id',
   'boutique_id',
   'adresse_livraison',
+  'telephone_client',
   'total',
   'statut',
   'created_at',
@@ -176,6 +178,7 @@ export default function Admin() {
             <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
           </p>
           <p>العنوان: {c.adresse_livraison}</p>
+          <p>الهاتف: {c.telephone_client ?? '—'}</p>
           <p>المجموع: {c.total} DA</p>
 
           <ul>
