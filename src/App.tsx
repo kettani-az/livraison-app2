@@ -3,9 +3,36 @@ import { supabase } from './lib/supabase'
 
 type Produit = { id: string; nom: string; prix: number }
 type Boutique = { id: string; nom: string; adresse: string | null; produits: Produit[] }
-type LignePanier = { produit: Produit; quantite: number }
+type LignePanier = { produit: Produit; boutique_id: string; boutique_nom: string; quantite: number }
+
+function totalLignes(lignes: LignePanier[]) {
+  return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
+}
+
+function grouperParBoutique(panier: LignePanier[]) {
+  const groupes: Record<string, { id: string; nom: string; lignes: LignePanier[] }> = {}
+  for (const l of panier) {
+    if (!groupes[l.boutique_id]) {
+      groupes[l.boutique_id] = { id: l.boutique_id, nom: l.boutique_nom, lignes: [] }
+    }
+    groupes[l.boutique_id].lignes.push(l)
+  }
+  return Object.values(groupes)
+}
+
+function slugDeBoutique(nom: string) {
+  const correspondances: Record<string, string> = {
+    'Superette Moh Prom': 'superette-moh-prom',
+    'Superette Sido': 'superette-sido',
+    'Quanquerie 01': 'quanquerie-01',
+    'Bolangier Baraka': 'bolangier-baraka',
+  }
+  return correspondances[nom]
+}
 
 export default function App() {
+  const slugActuel = window.location.pathname.replace('/', '')
+
   const [boutiques, setBoutiques] = useState<Boutique[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
   const [panier, setPanier] = useState<LignePanier[]>([])
@@ -17,12 +44,14 @@ export default function App() {
       .from('boutiques')
       .select('id, nom, adresse, produits(id, nom, prix)')
       .then(({ data, error }) => {
-        if (error) setErreur(error.message)
-        else setBoutiques((data as Boutique[]) ?? [])
+        if (error) return setErreur(error.message)
+        const tous = (data as Boutique[]) ?? []
+        const choisi = tous.filter(b => slugDeBoutique(b.nom) === slugActuel)
+        setBoutiques(choisi)
       })
   }, [])
 
-  function ajouter(p: Produit) {
+  function ajouter(p: Produit, b: Boutique) {
     setPanier(actuel => {
       const existe = actuel.find(l => l.produit.id === p.id)
       if (existe) {
@@ -30,7 +59,7 @@ export default function App() {
           l.produit.id === p.id ? { ...l, quantite: l.quantite + 1 } : l
         )
       }
-      return [...actuel, { produit: p, quantite: 1 }]
+      return [...actuel, { produit: p, boutique_id: b.id, boutique_nom: b.nom, quantite: 1 }]
     })
   }
 
@@ -42,40 +71,43 @@ export default function App() {
     )
   }
 
-  const total = panier.reduce(
-    (somme, l) => somme + Number(l.produit.prix) * l.quantite,
-    0
-  )
+  const total = totalLignes(panier)
+  const groupes = grouperParBoutique(panier)
 
   async function confirmer() {
     setMessage(null)
     if (panier.length === 0) return setMessage('السلة خاوية.')
     if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
 
-    const boutiqueId = boutiques[0]?.id
-    if (!boutiqueId) return setMessage('ما كاينش محل.')
+    for (const g of groupes) {
+      const commandeId = crypto.randomUUID()
 
-    const commandeId = crypto.randomUUID()
+      const { error } = await supabase.from('commandes').insert({
+        id: commandeId,
+        boutique_id: g.id,
+        adresse_livraison: adresse,
+        total: totalLignes(g.lignes),
+      })
+      if (error) return setMessage('خطأ: ' + error.message)
 
-    const { error } = await supabase
-      .from('commandes')
-      .insert({ id: commandeId, boutique_id: boutiqueId, adresse_livraison: adresse, total })
+      const items = g.lignes.map(l => ({
+        commande_id: commandeId,
+        produit_id: l.produit.id,
+        quantite: l.quantite,
+        prix_unitaire: l.produit.prix,
+      }))
 
-    if (error) return setMessage('خطأ: ' + error.message)
-
-    const items = panier.map(l => ({
-      commande_id: commandeId,
-      produit_id: l.produit.id,
-      quantite: l.quantite,
-      prix_unitaire: l.produit.prix,
-    }))
-
-    const { error: errItems } = await supabase.from('commande_items').insert(items)
-    if (errItems) return setMessage('خطأ: ' + errItems.message)
+      const { error: errItems } = await supabase.from('commande_items').insert(items)
+      if (errItems) return setMessage('خطأ: ' + errItems.message)
+    }
 
     setPanier([])
     setAdresse('')
-    setMessage('تسجلات الطلبية. شكرا!')
+    setMessage(
+      groupes.length > 1
+        ? `تسجلات ${groupes.length} طلبيات (وحدة لكل محل). شكرا!`
+        : 'تسجلات الطلبية. شكرا!'
+    )
   }
 
   if (erreur) return <p style={{ color: 'red', padding: 16 }}>خطأ: {erreur}</p>
@@ -83,16 +115,16 @@ export default function App() {
   return (
     <main style={{ padding: 16, display: 'flex', gap: 24, alignItems: 'flex-start' }}>
       <div style={{ flex: 1 }}>
-        <h1>المحلات</h1>
+        {boutiques.length === 0 && <p>هذا المحل غير موجود.</p>}
         {boutiques.map(b => (
           <section key={b.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
-            <h2>{b.nom}</h2>
+            <h1>{b.nom}</h1>
             <p>{b.adresse}</p>
             <ul>
               {b.produits.map(p => (
                 <li key={p.id} style={{ marginBottom: 6 }}>
                   {p.nom} — {p.prix} DA{' '}
-                  <button onClick={() => ajouter(p)}>Ajouter</button>
+                  <button onClick={() => ajouter(p, b)}>Ajouter</button>
                 </li>
               ))}
             </ul>
@@ -103,15 +135,23 @@ export default function App() {
       <aside style={{ width: 300, border: '1px solid #ccc', padding: 12, position: 'sticky', top: 16 }}>
         <h2>السلة</h2>
         {panier.length === 0 && <p>السلة خاوية.</p>}
-        <ul>
-          {panier.map(l => (
-            <li key={l.produit.id} style={{ marginBottom: 8 }}>
-              {l.produit.nom} × {l.quantite}{' '}
-              <button onClick={() => retirer(l.produit.id)}>−</button>
-            </li>
-          ))}
-        </ul>
-        <p><strong>المجموع: {total} DA</strong></p>
+
+        {groupes.map(g => (
+          <div key={g.id} style={{ marginBottom: 12 }}>
+            <strong>{g.nom}</strong>
+            <ul>
+              {g.lignes.map(l => (
+                <li key={l.produit.id} style={{ marginBottom: 8 }}>
+                  {l.produit.nom} × {l.quantite}{' '}
+                  <button onClick={() => retirer(l.produit.id)}>−</button>
+                </li>
+              ))}
+            </ul>
+            <p>المجموع: {totalLignes(g.lignes)} DA</p>
+          </div>
+        ))}
+
+        <p><strong>المجموع الكلي: {total} DA</strong></p>
 
         <input
           placeholder="عنوان التوصيل"

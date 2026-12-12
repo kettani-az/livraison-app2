@@ -4,7 +4,12 @@ import './index.css'
 import App from './App.tsx'
 import Admin from './Admin.tsx'
 
-const page = window.location.pathname === '/admin' ? <Admin /> : <App />
+const chemin = window.location.pathname
+
+let page = <App />
+if (chemin === '/admin') {
+  page = <Admin />
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>{page}</StrictMode>,
