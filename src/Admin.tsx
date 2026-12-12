@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 
+const ADMIN_KEY = 'oussamaKIN2011?'
+
 type Ligne = {
   quantite: number
   prix_unitaire: number
@@ -19,6 +21,9 @@ type Commande = {
 const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
 
 export default function Admin() {
+  const [ok, setOk] = useState(sessionStorage.getItem('admin_ok') === '1')
+  const [saisie, setSaisie] = useState('')
+  const [mauvaise, setMauvaise] = useState(false)
   const [commandes, setCommandes] = useState<Commande[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -33,13 +38,39 @@ export default function Admin() {
   }
 
   useEffect(() => {
-    charger()
-  }, [])
+    if (ok) charger()
+  }, [ok])
 
   async function changerStatut(id: string, statut: string) {
     const { error } = await supabase.from('commandes').update({ statut }).eq('id', id)
     if (error) setErreur(error.message)
     else charger()
+  }
+
+  function connecter() {
+    if (saisie === ADMIN_KEY) {
+      sessionStorage.setItem('admin_ok', '1')
+      setOk(true)
+    } else {
+      setMauvaise(true)
+    }
+  }
+
+  if (!ok) {
+    return (
+      <main style={{ padding: 16 }}>
+        <h1>دخول الأدمين</h1>
+        <input
+          type="password"
+          placeholder="كلمة السر"
+          value={saisie}
+          onChange={e => setSaisie(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && connecter()}
+        />{' '}
+        <button onClick={connecter}>دخول</button>
+        {mauvaise && <p style={{ color: 'red' }}>كلمة السر غالطة.</p>}
+      </main>
+    )
   }
 
   if (erreur) return <p style={{ color: 'red', padding: 16 }}>خطأ: {erreur}</p>
