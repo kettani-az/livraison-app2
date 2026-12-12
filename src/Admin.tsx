@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 
-const ADMIN_KEY = 'oussamaKIN2011?'
-
 type Ligne = {
   quantite: number
   prix_unitaire: number
@@ -20,12 +18,37 @@ type Commande = {
 
 const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
 
+async function verifierAdmin(userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('admins')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  return !error && !!data
+}
+
 export default function Admin() {
-  const [ok, setOk] = useState(sessionStorage.getItem('admin_ok') === '1')
-  const [saisie, setSaisie] = useState('')
-  const [mauvaise, setMauvaise] = useState(false)
+  const [verification, setVerification] = useState(true)
+  const [ok, setOk] = useState(false)
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
+  const [erreurConnexion, setErreurConnexion] = useState<string | null>(null)
   const [commandes, setCommandes] = useState<Commande[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
+
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data }) => {
+      const session = data.session
+      setOk(session ? await verifierAdmin(session.user.id) : false)
+      setVerification(false)
+    })
+
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      setOk(session ? await verifierAdmin(session.user.id) : false)
+    })
+
+    return () => listener.subscription.unsubscribe()
+  }, [])
 
   async function charger() {
     const { data, error } = await supabase
@@ -47,13 +70,36 @@ export default function Admin() {
     else charger()
   }
 
-  function connecter() {
-    if (saisie === ADMIN_KEY) {
-      sessionStorage.setItem('admin_ok', '1')
-      setOk(true)
-    } else {
-      setMauvaise(true)
+  async function connecter() {
+    setErreurConnexion(null)
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password: motDePasse,
+    })
+
+    if (error) {
+      setErreurConnexion('الإيميل ولا كلمة السر غالطين.')
+      return
     }
+
+    if (!(await verifierAdmin(data.user.id))) {
+      await supabase.auth.signOut()
+      setErreurConnexion('هذا الحساب ماعندوش صلاحية الأدمين.')
+      return
+    }
+
+    setMotDePasse('')
+    setOk(true)
+  }
+
+  async function deconnecter() {
+    await supabase.auth.signOut()
+    setOk(false)
+    setCommandes([])
+  }
+
+  if (verification) {
+    return <p style={{ padding: 16 }}>جاري التحقق...</p>
   }
 
   if (!ok) {
@@ -61,14 +107,21 @@ export default function Admin() {
       <main style={{ padding: 16 }}>
         <h1>دخول الأدمين</h1>
         <input
+          type="email"
+          placeholder="الإيميل"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+        />
+        <br />
+        <input
           type="password"
           placeholder="كلمة السر"
-          value={saisie}
-          onChange={e => setSaisie(e.target.value)}
+          value={motDePasse}
+          onChange={e => setMotDePasse(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && connecter()}
         />{' '}
         <button onClick={connecter}>دخول</button>
-        {mauvaise && <p style={{ color: 'red' }}>كلمة السر غالطة.</p>}
+        {erreurConnexion && <p style={{ color: 'red' }}>{erreurConnexion}</p>}
       </main>
     )
   }
@@ -77,7 +130,11 @@ export default function Admin() {
 
   return (
     <main style={{ padding: 16 }}>
-      <h1>الطلبيات</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1>الطلبيات</h1>
+        <button onClick={deconnecter}>خروج</button>
+      </div>
+
       {commandes.length === 0 && <p>ما كاينش طلبيات.</p>}
 
       {commandes.map(c => (
