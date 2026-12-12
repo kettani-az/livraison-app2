@@ -10,6 +10,8 @@ type LignePanier = {
   quantite: number
 }
 
+const WHATSAPP_NUMERO = '213659286651'
+
 function totalLignes(lignes: LignePanier[]) {
   return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
 }
@@ -45,6 +47,7 @@ export default function App() {
   const [adresse, setAdresse] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [telephoneClient, setTelephoneClient] = useState('')
+  const [lienWhatsapp, setLienWhatsapp] = useState<string | null>(null)
 
   useEffect(() => {
     supabase
@@ -89,21 +92,30 @@ export default function App() {
 
   async function confirmer() {
     setMessage(null)
+    setLienWhatsapp(null)
     if (panier.length === 0) return setMessage('السلة خاوية.')
     if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
     if (!telephoneClient.trim()) return setMessage('دخل رقم الهاتف.')
 
+    const numeros: number[] = []
+
     for (const g of groupes) {
       const commandeId = crypto.randomUUID()
 
-      const { error } = await supabase.from('commandes').insert({
-        id: commandeId,
-        boutique_id: g.id,
-        adresse_livraison: adresse,
-        telephone_client: telephoneClient,
-        total: totalLignes(g.lignes),
-      })
+      const { data: nouvelle, error } = await supabase
+        .from('commandes')
+        .insert({
+          id: commandeId,
+          boutique_id: g.id,
+          adresse_livraison: adresse,
+          telephone_client: telephoneClient,
+          total: totalLignes(g.lignes),
+        })
+        .select('numero')
+        .single()
+
       if (error) return setMessage('خطأ: ' + error.message)
+      if (nouvelle) numeros.push(nouvelle.numero)
 
       const items = g.lignes.map(l => ({
         commande_id: commandeId,
@@ -116,14 +128,14 @@ export default function App() {
       if (errItems) return setMessage('خطأ: ' + errItems.message)
     }
 
+    const liste = numeros.join(', ')
+    const texte = 'طلبيتي رقم ' + liste + ' تأكدت. نحب نعرف حالتها.'
+    setLienWhatsapp(`https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texte)}`)
+
     setPanier([])
     setAdresse('')
     setTelephoneClient('')
-    setMessage(
-      groupes.length > 1
-        ? `تسجلات ${groupes.length} طلبيات (وحدة لكل محل). شكرا!`
-        : 'تسجلات الطلبية. شكرا!'
-    )
+    setMessage(`تسجلات الطلبية رقم: ${liste}`)
   }
 
   if (erreur) return <p style={{ color: 'red', padding: 16 }}>خطأ: {erreur}</p>
@@ -135,13 +147,12 @@ export default function App() {
         {boutiques.map(b => (
           <section key={b.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
             <h1>{b.nom}</h1>
-                        {b.telephone && (
+            {b.telephone && (
               <p style={{ margin: '4px 0', color: '#555' }}>
                 📞 {b.telephone}
               </p>
             )}
             <p>{b.adresse}</p>
-            
             <ul>
               {b.produits.map(p => (
                 <li key={p.id} style={{ marginBottom: 6 }}>
@@ -196,6 +207,16 @@ export default function App() {
           تأكيد الطلبية
         </button>
         {message && <p style={{ marginTop: 8 }}>{message}</p>}
+        {lienWhatsapp && (
+          <a
+            href={lienWhatsapp}
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: 'block', marginTop: 8 }}
+          >
+            إرسال عبر واتساب
+          </a>
+        )}
       </aside>
     </main>
   )
