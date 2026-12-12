@@ -135,8 +135,13 @@ export default function App() {
         {boutiques.map(b => (
           <section key={b.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
             <h1>{b.nom}</h1>
+                        {b.telephone && (
+              <p style={{ margin: '4px 0', color: '#555' }}>
+                📞 {b.telephone}
+              </p>
+            )}
             <p>{b.adresse}</p>
-            {b.telephone && <p>للتواصل: {b.telephone}</p>}
+            
             <ul>
               {b.produits.map(p => (
                 <li key={p.id} style={{ marginBottom: 6 }}>
