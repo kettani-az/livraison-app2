@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 
 type Produit = { id: string; nom: string; prix: number }
-type Boutique = { id: string; nom: string; adresse: string | null; produits: Produit[] }
+type Boutique = { id: string; nom: string; adresse: string | null; telephone: string | null; produits: Produit[] }
 type LignePanier = {
   produit: Produit
   boutique_id: string
@@ -48,7 +48,7 @@ export default function App() {
   useEffect(() => {
     supabase
       .from('boutiques')
-      .select('id, nom, adresse, produits(id, nom, prix)')
+      .select('id, nom, adresse, telephone, produits(id, nom, prix)')
       .then(({ data, error }) => {
         if (error) return setErreur(error.message)
         const tous = (data as Boutique[]) ?? []
