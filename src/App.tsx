@@ -31,6 +31,7 @@ function slugDeBoutique(nom: string) {
     'Superette Sido': 'superette-sido',
     'Quanquerie 01': 'quanquerie-01',
     'Bolangier Baraka': 'bolangier-baraka',
+    'Televiseur Center': 'televiseur-center',
   }
   return correspondances[nom]
 }

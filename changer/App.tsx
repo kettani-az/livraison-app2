@@ -76,6 +76,12 @@ export default function App() {
     )
   }
 
+  function ajouterDepuisPanier(id: string) {
+    setPanier(actuel =>
+      actuel.map(l => (l.produit.id === id ? { ...l, quantite: l.quantite + 1 } : l))
+    )
+  }
+
   const total = totalLignes(panier)
   const groupes = grouperParBoutique(panier)
 
@@ -147,8 +153,13 @@ export default function App() {
             <ul>
               {g.lignes.map(l => (
                 <li key={l.produit.id} style={{ marginBottom: 8 }}>
-                  {l.produit.nom} × {l.quantite}{' '}
+                  {l.produit.nom}{' '}
                   <button onClick={() => retirer(l.produit.id)}>−</button>
+                  <strong style={{ margin: '0 8px' }}>{l.quantite}</strong>
+                  <button onClick={() => ajouterDepuisPanier(l.produit.id)}>+</button>
+                  <span style={{ marginLeft: 8 }}>
+                    ({Number(l.produit.prix) * l.quantite} DA)
+                  </span>
                 </li>
               ))}
             </ul>
