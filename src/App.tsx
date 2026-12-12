@@ -1,169 +1,190 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 
-type Produit = { id: string; nom: string; prix: number }
-type Boutique = { id: string; nom: string; adresse: string | null; produits: Produit[] }
-type LignePanier = { produit: Produit; boutique_id: string; boutique_nom: string; quantite: number }
-
-function totalLignes(lignes: LignePanier[]) {
-  return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
+type Ligne = {
+  quantite: number
+  prix_unitaire: number
+  produits: { nom: string } | null
 }
 
-function grouperParBoutique(panier: LignePanier[]) {
-  const groupes: Record<string, { id: string; nom: string; lignes: LignePanier[] }> = {}
-  for (const l of panier) {
-    if (!groupes[l.boutique_id]) {
-      groupes[l.boutique_id] = { id: l.boutique_id, nom: l.boutique_nom, lignes: [] }
-    }
-    groupes[l.boutique_id].lignes.push(l)
-  }
-  return Object.values(groupes)
+type Commande = {
+  id: string
+  boutique_id: string
+  boutiques: { nom: string } | null
+  adresse_livraison: string
+  total: number
+  statut: string
+  created_at: string
+  commande_items: Ligne[]
 }
 
-function slugDeBoutique(nom: string) {
-  const correspondances: Record<string, string> = {
-    'Superette Moh Prom': 'superette-moh-prom',
-    'Superette Sido': 'superette-sido',
-    'Quanquerie 01': 'quanquerie-01',
-    'Bolangier Baraka': 'bolangier-baraka',
-  }
-  return correspondances[nom]
+const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
+
+async function verifierAdmin(userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('admins')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  return !error && !!data
 }
 
-export default function App() {
-  const slugActuel = window.location.pathname.replace('/', '')
-
-  const [boutiques, setBoutiques] = useState<Boutique[]>([])
+export default function Admin() {
+  const [verification, setVerification] = useState(true)
+  const [ok, setOk] = useState(false)
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
+  const [erreurConnexion, setErreurConnexion] = useState<string | null>(null)
+  const [commandes, setCommandes] = useState<Commande[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
-  const [panier, setPanier] = useState<LignePanier[]>([])
-  const [adresse, setAdresse] = useState('')
-  const [message, setMessage] = useState<string | null>(null)
+  const [boutiqueChoisie, setBoutiqueChoisie] = useState<string>('toutes')
 
   useEffect(() => {
-    supabase
-      .from('boutiques')
-      .select('id, nom, adresse, produits(id, nom, prix)')
-      .then(({ data, error }) => {
-        if (error) return setErreur(error.message)
-        const tous = (data as Boutique[]) ?? []
-        const choisi = tous.filter(b => slugDeBoutique(b.nom) === slugActuel)
-        setBoutiques(choisi)
-      })
+    supabase.auth.getSession().then(async ({ data }) => {
+      const session = data.session
+      setOk(session ? await verifierAdmin(session.user.id) : false)
+      setVerification(false)
+    })
+
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      setOk(session ? await verifierAdmin(session.user.id) : false)
+    })
+
+    return () => listener.subscription.unsubscribe()
   }, [])
 
-  function ajouter(p: Produit, b: Boutique) {
-    setPanier(actuel => {
-      const existe = actuel.find(l => l.produit.id === p.id)
-      if (existe) {
-        return actuel.map(l =>
-          l.produit.id === p.id ? { ...l, quantite: l.quantite + 1 } : l
-        )
-      }
-      return [...actuel, { produit: p, boutique_id: b.id, boutique_nom: b.nom, quantite: 1 }]
+  async function charger() {
+    const { data, error } = await supabase
+      .from('commandes')
+      .select('id, boutique_id, adresse_livraison, total, statut, created_at, boutiques(nom), commande_items(quantite, prix_unitaire, produits(nom))')
+      .order('created_at', { ascending: false })
+
+    if (error) setErreur(error.message)
+    else setCommandes((data as unknown as Commande[]) ?? [])
+  }
+
+  useEffect(() => {
+    if (ok) charger()
+  }, [ok])
+
+  async function changerStatut(id: string, statut: string) {
+    const { error } = await supabase.from('commandes').update({ statut }).eq('id', id)
+    if (error) setErreur(error.message)
+    else charger()
+  }
+
+  async function connecter() {
+    setErreurConnexion(null)
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password: motDePasse,
     })
-  }
 
-  function retirer(id: string) {
-    setPanier(actuel =>
-      actuel
-        .map(l => (l.produit.id === id ? { ...l, quantite: l.quantite - 1 } : l))
-        .filter(l => l.quantite > 0)
-    )
-  }
-
-  const total = totalLignes(panier)
-  const groupes = grouperParBoutique(panier)
-
-  async function confirmer() {
-    setMessage(null)
-    if (panier.length === 0) return setMessage('السلة خاوية.')
-    if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
-
-    for (const g of groupes) {
-      const commandeId = crypto.randomUUID()
-
-      const { error } = await supabase.from('commandes').insert({
-        id: commandeId,
-        boutique_id: g.id,
-        adresse_livraison: adresse,
-        total: totalLignes(g.lignes),
-      })
-      if (error) return setMessage('خطأ: ' + error.message)
-
-      const items = g.lignes.map(l => ({
-        commande_id: commandeId,
-        produit_id: l.produit.id,
-        quantite: l.quantite,
-        prix_unitaire: l.produit.prix,
-      }))
-
-      const { error: errItems } = await supabase.from('commande_items').insert(items)
-      if (errItems) return setMessage('خطأ: ' + errItems.message)
+    if (error) {
+      setErreurConnexion('الإيميل ولا كلمة السر غالطين.')
+      return
     }
 
-    setPanier([])
-    setAdresse('')
-    setMessage(
-      groupes.length > 1
-        ? `تسجلات ${groupes.length} طلبيات (وحدة لكل محل). شكرا!`
-        : 'تسجلات الطلبية. شكرا!'
+    if (!(await verifierAdmin(data.user.id))) {
+      await supabase.auth.signOut()
+      setErreurConnexion('هذا الحساب ماعندوش صلاحية الأدمين.')
+      return
+    }
+
+    setMotDePasse('')
+    setOk(true)
+  }
+
+  async function deconnecter() {
+    await supabase.auth.signOut()
+    setOk(false)
+    setCommandes([])
+  }
+
+  const listeBoutiques = Array.from(
+    new Map(
+      commandes.map(c => [c.boutique_id, c.boutiques?.nom ?? 'بدون اسم'])
+    ).entries()
+  )
+
+  const commandesAffichees =
+    boutiqueChoisie === 'toutes'
+      ? commandes
+      : commandes.filter(c => c.boutique_id === boutiqueChoisie)
+
+  if (verification) {
+    return <p style={{ padding: 16 }}>جاري التحقق...</p>
+  }
+
+  if (!ok) {
+    return (
+      <main style={{ padding: 16 }}>
+        <h1>دخول الأدمين</h1>
+        <input
+          type="email"
+          placeholder="الإيميل"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+        />
+        <br />
+        <input
+          type="password"
+          placeholder="كلمة السر"
+          value={motDePasse}
+          onChange={e => setMotDePasse(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && connecter()}
+        />{' '}
+        <button onClick={connecter}>دخول</button>
+        {erreurConnexion && <p style={{ color: 'red' }}>{erreurConnexion}</p>}
+      </main>
     )
   }
 
   if (erreur) return <p style={{ color: 'red', padding: 16 }}>خطأ: {erreur}</p>
 
   return (
-    <main style={{ padding: 16, display: 'flex', gap: 24, alignItems: 'flex-start' }}>
-      <div style={{ flex: 1 }}>
-        {boutiques.length === 0 && <p>هذا المحل غير موجود.</p>}
-        {boutiques.map(b => (
-          <section key={b.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
-            <h1>{b.nom}</h1>
-            <p>{b.adresse}</p>
-            <ul>
-              {b.produits.map(p => (
-                <li key={p.id} style={{ marginBottom: 6 }}>
-                  {p.nom} — {p.prix} DA{' '}
-                  <button onClick={() => ajouter(p, b)}>Ajouter</button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+    <main style={{ padding: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1>الطلبيات</h1>
+        <button onClick={deconnecter}>خروج</button>
       </div>
 
-      <aside style={{ width: 300, border: '1px solid #ccc', padding: 12, position: 'sticky', top: 16 }}>
-        <h2>السلة</h2>
-        {panier.length === 0 && <p>السلة خاوية.</p>}
-
-        {groupes.map(g => (
-          <div key={g.id} style={{ marginBottom: 12 }}>
-            <strong>{g.nom}</strong>
-            <ul>
-              {g.lignes.map(l => (
-                <li key={l.produit.id} style={{ marginBottom: 8 }}>
-                  {l.produit.nom} × {l.quantite}{' '}
-                  <button onClick={() => retirer(l.produit.id)}>−</button>
-                </li>
-              ))}
-            </ul>
-            <p>المجموع: {totalLignes(g.lignes)} DA</p>
-          </div>
+      <select value={boutiqueChoisie} onChange={e => setBoutiqueChoisie(e.target.value)}>
+        <option value="toutes">كل المحلات</option>
+        {listeBoutiques.map(([id, nom]) => (
+          <option key={id} value={id}>{nom}</option>
         ))}
+      </select>
 
-        <p><strong>المجموع الكلي: {total} DA</strong></p>
+      {commandesAffichees.length === 0 && <p>ما كاينش طلبيات.</p>}
 
-        <input
-          placeholder="عنوان التوصيل"
-          value={adresse}
-          onChange={e => setAdresse(e.target.value)}
-          style={{ width: '100%', padding: 6, marginTop: 8, boxSizing: 'border-box' }}
-        />
-        <button onClick={confirmer} style={{ width: '100%', marginTop: 8, padding: 8 }}>
-          تأكيد الطلبية
-        </button>
-        {message && <p style={{ marginTop: 8 }}>{message}</p>}
-      </aside>
+      {commandesAffichees.map(c => (
+        <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
+          <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
+          <p>
+            <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
+          </p>
+          <p>العنوان: {c.adresse_livraison}</p>
+          <p>المجموع: {c.total} DA</p>
+
+          <ul>
+            {c.commande_items.map((l, i) => (
+              <li key={i}>
+                {l.produits?.nom} × {l.quantite} ({l.prix_unitaire} DA)
+              </li>
+            ))}
+          </ul>
+
+          <label>
+            الحالة:{' '}
+            <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
+              {STATUTS.map(s => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        </section>
+      ))}
     </main>
   )
 }
