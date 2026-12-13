@@ -107,7 +107,7 @@ export default function Livreur() {
       <p><strong>العنوان:</strong> {info.adresse_livraison}</p>
       <p><strong>الهاتف:</strong> {info.telephone_client ?? '—'}</p>
       <p><strong>المنتجات:</strong> {info.produits}</p>
-      <p><strong>المجموع:</strong> {info.total} DA</p>
+      <p><strong>المبلغ لي تقبضو من الزبون:</strong> {info.total} DA</p>
       <p><strong>الحالة الحالية:</strong> {LIBELLES[info.statut] ?? info.statut}</p>
 
       {info.statut === 'en_attente' && (
