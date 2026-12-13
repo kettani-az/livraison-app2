@@ -20,6 +20,13 @@ type LignePanier = {
 
 const WHATSAPP_NUMERO = '213659286651'
 
+const ZONES_SERVIES = ['sidi abdellah', 'sidiabdellah', 'sidi abdallah', 'سيدي عبد الله', 'سيدي عبدالله']
+
+function zoneDesservie(adresse: string) {
+  const texte = adresse.toLowerCase().replace(/\s+/g, '')
+  return ZONES_SERVIES.some(z => texte.includes(z.replace(/\s+/g, '')))
+}
+
 function totalLignes(lignes: LignePanier[]) {
   return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
 }
@@ -99,14 +106,7 @@ export default function App() {
     )
   }
 
-  const total = totalLignes(panier)
   const groupes = grouperParBoutique(panier)
-
-  const fraisTotal = groupes.reduce((somme, g) => {
-    const b = boutiques.find(x => x.id === g.id)
-    const sous = totalLignes(g.lignes)
-    return somme + (b ? fraisPour(sous, b) : 0)
-  }, 0)
 
   async function confirmer() {
     setMessage(null)
@@ -221,8 +221,6 @@ export default function App() {
             </div>
           )
         })}
-
-        <p><strong>المجموع الكلي: {total + fraisTotal} DA</strong></p>
 
         <input
           placeholder="عنوانك (اختياري التفاصيل)"
