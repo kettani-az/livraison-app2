@@ -120,7 +120,6 @@ export default function App() {
     setLienWhatsapp(null)
     if (panier.length === 0) return setMessage('السلة خاوية.')
     if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
-    if (!zoneDesservie(adresse)) return setMessage('حالياً كانوا نوصلو غير لسيدي عبد الله.')
     if (!telephoneClient.trim()) return setMessage('دخل رقم الهاتف.')
 
     const numeros: number[] = []
