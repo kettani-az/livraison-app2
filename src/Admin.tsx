@@ -88,6 +88,15 @@ function trouverLivreur(adresse: string, livreurs: Livreur[]) {
   return livreurs.find(l => l.actif && texte.includes(normaliser(l.zone))) ?? null
 }
 
+function fraisBase(c: Commande) {
+  if (c.frais_livraison_base != null) return c.frais_livraison_base
+  return 200
+}
+
+function totalFinal(c: Commande) {
+  return c.total + fraisBase(c) + (c.surplus_livraison ?? 0)
+}
+
 function lienLivreur(c: Commande, livreur: Livreur) {
   const produits = c.commande_items
     .map(l => `${l.produits?.nom ?? ''} × ${l.quantite}`)
@@ -99,7 +108,7 @@ function lienLivreur(c: Commande, livreur: Livreur) {
     `العنوان: ${c.adresse_livraison}\n` +
     `الهاتف: ${c.telephone_client ?? '—'}\n` +
     `المنتجات: ${produits}\n` +
-    `المجموع: ${c.total} DA\n\n` +
+    `المجموع: ${totalFinal(c)} DA\n\n` +
     `لتحديث الحالة: ${lienSuivi}`
   const numero = livreur.telephone.replace(/^0/, '213')
   return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
@@ -120,6 +129,32 @@ function estAujourdhui(date: string) {
   return d.getDate() === maintenant.getDate() &&
     d.getMonth() === maintenant.getMonth() &&
     d.getFullYear() === maintenant.getFullYear()
+}
+
+function exporterCsv(lignes: Commande[]) {
+  const entete = ['numero', 'date', 'boutique', 'adresse', 'telephone', 'total', 'frais_livraison', 'surplus', 'montant_encaisse', 'statut', 'raison_refus']
+  const echapper = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const corps = lignes.map(c => [
+    c.numero,
+    new Date(c.created_at).toLocaleString('fr-DZ'),
+    c.boutiques?.nom ?? '',
+    c.adresse_livraison,
+    c.telephone_client ?? '',
+    c.total - fraisBase(c),
+    fraisBase(c),
+    c.surplus_livraison ?? 0,
+    c.montant_encaisse ?? '',
+    LIBELLES[c.statut] ?? c.statut,
+    c.raison_refus ?? '',
+  ].map(echapper).join(';'))
+  const contenu = '\uFEFF' + [entete.join(';'), ...corps].join('\n')
+  const blob = new Blob([contenu], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `commandes_${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export default function Admin() {
@@ -261,7 +296,10 @@ export default function Admin() {
     <main style={{ padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>الطلبيات</h1>
-        <button onClick={deconnecter}>خروج</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => exporterCsv(commandesAffichees)}>تصدير Excel</button>
+          <button onClick={deconnecter}>خروج</button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 16, margin: '12px 0', flexWrap: 'wrap' }}>
@@ -313,8 +351,10 @@ export default function Admin() {
             </p>
             <p>العنوان: {c.adresse_livraison}</p>
             <p>الهاتف: {c.telephone_client ?? '—'}</p>
-            <p>المجموع: {c.total} DA</p>
+            <p>المنتجات: {c.total - fraisBase(c)} DA</p>
+            <p>التوصيل: {fraisBase(c)} DA</p>
             {c.surplus_livraison ? <p>زيادة التوصيل: {c.surplus_livraison} DA</p> : null}
+            <p><strong>المجموع الكلي: {totalFinal(c)} DA</strong></p>
             {c.montant_encaisse != null && (
               <p><strong>المبلغ المستلم: {c.montant_encaisse} DA</strong></p>
             )}

@@ -138,6 +138,7 @@ export default function App() {
           adresse_livraison: adresse,
           telephone_client: telephoneClient,
           total: sous + frais,
+          frais_livraison_base: frais,
         })
         .select('numero')
         .single()

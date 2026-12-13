@@ -20,6 +20,13 @@ type LignePanier = {
 
 const WHATSAPP_NUMERO = '213659286651'
 
+const ZONES_SERVIES = ['sidi abdellah', 'sidiabdellah', 'sidi abdallah', 'سيدي عبد الله', 'سيدي عبدالله']
+
+function zoneDesservie(adresse: string) {
+  const texte = adresse.toLowerCase().replace(/\s+/g, '')
+  return ZONES_SERVIES.some(z => texte.includes(z.replace(/\s+/g, '')))
+}
+
 function totalLignes(lignes: LignePanier[]) {
   return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
 }
@@ -228,11 +235,16 @@ export default function App() {
         <p><strong>المجموع الكلي: {total + fraisTotal} DA</strong></p>
 
         <input
-          placeholder="عنوان التوصيل"
+          placeholder="عنوانك (اختياري التفاصيل)"
           value={adresse}
           onChange={e => setAdresse(e.target.value)}
           style={{ width: '100%', padding: 6, marginTop: 8, boxSizing: 'border-box' }}
         />
+        {adresse.trim() && !zoneDesservie(adresse) && (
+          <p style={{ color: '#a50', fontSize: 13, margin: '4px 0 0' }}>
+            ملاحظة: التوصيل حالياً لسيدي عبد الله.
+          </p>
+        )}
         <input
           placeholder="رقم هاتفك (إجباري)"
           value={telephoneClient}
