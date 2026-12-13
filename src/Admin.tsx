@@ -93,14 +93,14 @@ function fraisBase(c: Commande) {
   return 200
 }
 
-// الحساب العام = المنتجات + (التوصيل × 2) + الزيادة
+// الحساب العام = المنتجات + التوصيل + الزيادة (= المستلم)
 function totalFinal(c: Commande) {
-  return c.total + fraisBase(c) + (c.surplus_livraison ?? 0)
+  return c.total + (c.surplus_livraison ?? 0)
 }
 
-// فلوس الموزّع = الحساب العام - التوصيل (مرة وحدة)
+// فلوس الموزّع = نفس الحساب العام
 function argentLivreur(c: Commande) {
-  return totalFinal(c) - fraisBase(c)
+  return totalFinal(c)
 }
 
 function lienLivreur(c: Commande, livreur: Livreur) {
@@ -361,7 +361,7 @@ export default function Admin() {
             <p>التوصيل: {fraisBase(c)} DA</p>
             {c.surplus_livraison ? <p>زيادة التوصيل: {c.surplus_livraison} DA</p> : null}
             <p><strong>الحساب العام: {totalFinal(c)} DA</strong></p>
-            <p>فلوس الموزّع: {argentLivreur(c)} DA</p>
+            <p><strong>فلوس الموزّع: {argentLivreur(c)} DA</strong></p>
             {c.montant_encaisse != null && (
               <p><strong>المبلغ المستلم: {c.montant_encaisse} DA</strong></p>
             )}
