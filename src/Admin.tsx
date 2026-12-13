@@ -163,6 +163,10 @@ function exporterCsv(lignes: Commande[]) {
   URL.revokeObjectURL(url)
 }
 
+function lienCarte(adresse: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresse)}`
+}
+
 export default function Admin() {
   const [verification, setVerification] = useState(true)
   const [ok, setOk] = useState(false)
@@ -356,6 +360,12 @@ export default function Admin() {
               <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
             </p>
             <p>العنوان: {c.adresse_livraison}</p>
+            <a href={lienCarte(c.adresse_livraison)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
+              فتح الخريطة
+            </a>
+            <a href={lienCarte(c.adresse_livraison)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
+              فتح الخريطة
+            </a>
             <p>الهاتف: {c.telephone_client ?? '—'}</p>
             <p>المنتجات: {c.total - fraisBase(c)} DA</p>
             <p>التوصيل: {fraisBase(c)} DA</p>
