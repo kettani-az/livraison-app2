@@ -54,9 +54,16 @@ async function verifierAdmin(userId: string): Promise<boolean> {
   return !error && !!data
 }
 
+function normaliser(t: string) {
+  return t
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/abdel|abdal|abdul|abdal|abd|abb/g, 'abd')
+}
+
 function trouverLivreur(adresse: string, livreurs: Livreur[]) {
-  const texte = adresse.toLowerCase()
-  return livreurs.find(l => l.actif && texte.includes(l.zone.toLowerCase())) ?? null
+  const texte = normaliser(adresse)
+  return livreurs.find(l => l.actif && texte.includes(normaliser(l.zone))) ?? null
 }
 
 function lienLivreur(c: Commande, livreur: Livreur) {
@@ -246,10 +253,23 @@ export default function Admin() {
                 إرسال للموصّل ({livreur.nom})
               </a>
             ) : (
-              <p style={{ color: '#a00' }}>ما كاينش موصّل لهاذ المنطقة</p>
+              <div>
+                <p style={{ color: '#a00' }}>ما لقيناش موصّل تلقائياً. اختار:</p>
+                {livreurs.filter(l => l.actif).map(l => (
+                  <a
+                    key={l.id}
+                    href={lienLivreur(c, l)}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ marginRight: 12 }}
+                  >
+                    إرسال لـ {l.nom}
+                  </a>
+                ))}
+              </div>
             )}
 
-            <label>
+            <label style={{ display: 'block', marginTop: 8 }}>
               الحالة:{' '}
               <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
                 {STATUTS.map(s => (
