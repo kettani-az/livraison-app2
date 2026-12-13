@@ -129,6 +129,10 @@ function lienClient(c: Commande) {
   return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
 }
 
+function lienCarte(adresse: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresse)}`
+}
+
 function estAujourdhui(date: string) {
   const d = new Date(date)
   const maintenant = new Date()
@@ -161,10 +165,6 @@ function exporterCsv(lignes: Commande[]) {
   a.download = `commandes_${new Date().toISOString().slice(0, 10)}.csv`
   a.click()
   URL.revokeObjectURL(url)
-}
-
-function lienCarte(adresse: string) {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresse)}`
 }
 
 export default function Admin() {
@@ -360,9 +360,6 @@ export default function Admin() {
               <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
             </p>
             <p>العنوان: {c.adresse_livraison}</p>
-            <a href={lienCarte(c.adresse_livraison)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
-              فتح الخريطة
-            </a>
             <a href={lienCarte(c.adresse_livraison)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
               فتح الخريطة
             </a>
