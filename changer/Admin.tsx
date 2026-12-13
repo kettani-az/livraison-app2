@@ -10,6 +10,7 @@ type Ligne = {
 type Commande = {
   id: string
   numero: number
+  token: string | null
   boutique_id: string
   boutiques: { nom: string } | null
   adresse_livraison: string
@@ -35,6 +36,7 @@ const LIBELLES: Record<string, string> = {
 const COLONNES = [
   'id',
   'numero',
+  'token',
   'boutique_id',
   'adresse_livraison',
   'telephone_client',
@@ -70,13 +72,15 @@ function lienLivreur(c: Commande, livreur: Livreur) {
   const produits = c.commande_items
     .map(l => `${l.produits?.nom ?? ''} × ${l.quantite}`)
     .join('، ')
+  const lienSuivi = `${window.location.origin}/livreur/${c.token ?? ''}`
   const texte =
     `طلبية رقم ${c.numero}\n` +
     `المحل: ${c.boutiques?.nom ?? '—'}\n` +
     `العنوان: ${c.adresse_livraison}\n` +
     `الهاتف: ${c.telephone_client ?? '—'}\n` +
     `المنتجات: ${produits}\n` +
-    `المجموع: ${c.total} DA`
+    `المجموع: ${c.total} DA\n\n` +
+    `لتحديث الحالة: ${lienSuivi}`
   const numero = livreur.telephone.replace(/^0/, '213')
   return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
 }

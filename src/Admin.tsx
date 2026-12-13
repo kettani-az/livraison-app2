@@ -18,12 +18,17 @@ type Commande = {
   total: number
   statut: string
   created_at: string
+  surplus_livraison: number | null
+  montant_encaisse: number | null
+  raison_refus: string | null
+  note_livreur: string | null
+  frais_livraison_base: number | null
   commande_items: Ligne[]
 }
 
 type Livreur = { id: string; nom: string; telephone: string; zone: string; actif: boolean }
 
-const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
+const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee', 'refusee']
 
 const LIBELLES: Record<string, string> = {
   en_attente: 'في الانتظار',
@@ -31,6 +36,7 @@ const LIBELLES: Record<string, string> = {
   en_route: 'في الطريق',
   livree: 'تم التوصيل',
   annulee: 'ملغاة',
+  refusee: 'مرفوضة',
 }
 
 const COLONNES = [
@@ -43,6 +49,11 @@ const COLONNES = [
   'total',
   'statut',
   'created_at',
+  'surplus_livraison',
+  'montant_encaisse',
+  'raison_refus',
+  'note_livreur',
+  'frais_livraison_base',
   'boutiques(nom)',
   'commande_items(quantite, prix_unitaire, produits(nom))',
 ].join(', ')
@@ -243,6 +254,16 @@ export default function Admin() {
             <p>العنوان: {c.adresse_livraison}</p>
             <p>الهاتف: {c.telephone_client ?? '—'}</p>
             <p>المجموع: {c.total} DA</p>
+            {c.surplus_livraison ? <p>زيادة التوصيل: {c.surplus_livraison} DA</p> : null}
+            {c.montant_encaisse != null && (
+              <p><strong>المبلغ المستلم: {c.montant_encaisse} DA</strong></p>
+            )}
+            {c.raison_refus && (
+              <p style={{ color: '#a00' }}>
+                <strong>مرفوضة:</strong> {c.raison_refus}
+                {c.note_livreur ? ` — ${c.note_livreur}` : ''}
+              </p>
+            )}
 
             <ul>
               {c.commande_items.map((l, i) => (

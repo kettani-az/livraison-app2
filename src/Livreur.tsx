@@ -17,6 +17,22 @@ const LIBELLES: Record<string, string> = {
   en_route: 'في الطريق',
   livree: 'تم التوصيل',
   annulee: 'ملغاة',
+  refusee: 'مرفوضة',
+}
+
+const RAISONS = [
+  'رفض الزبون الزيادة',
+  'رفض الزبون الطلبية',
+  'زبون غير دافع',
+  'نفاد المخزون',
+  'مشكلة من الموصّل',
+  'سبب آخر',
+]
+
+const NUMERO_ADMIN = '213659286651'
+
+function notifierAdmin(texte: string) {
+  window.open(`https://wa.me/${NUMERO_ADMIN}?text=${encodeURIComponent(texte)}`, '_blank')
 }
 
 export default function Livreur() {
@@ -24,6 +40,9 @@ export default function Livreur() {
   const [info, setInfo] = useState<Info | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [occupe, setOccupe] = useState(false)
+  const [surplus, setSurplus] = useState('0')
+  const [raison, setRaison] = useState(RAISONS[0])
+  const [note, setNote] = useState('')
 
   async function charger() {
     const { data, error } = await supabase.rpc('get_commande_par_token', { t: token })
@@ -45,8 +64,43 @@ export default function Livreur() {
     charger()
   }
 
+  async function livrer() {
+    setOccupe(true)
+    const { error } = await supabase.rpc('livrer_par_token', {
+      t: token,
+      surplus: Number(surplus) || 0,
+    })
+    setOccupe(false)
+    if (error) return setErreur(error.message)
+    notifierAdmin(
+      `تم توصيل الطلبية رقم ${info?.numero}\n` +
+      `المبلغ المستلم: ${(info?.total ?? 0) + (Number(surplus) || 0)} DA\n` +
+      `الزيادة: ${Number(surplus) || 0} DA`
+    )
+    charger()
+  }
+
+  async function refuser() {
+    setOccupe(true)
+    const { error } = await supabase.rpc('refuser_par_token', {
+      t: token,
+      raison,
+      note,
+    })
+    setOccupe(false)
+    if (error) return setErreur(error.message)
+    notifierAdmin(
+      `طلبية رقم ${info?.numero} مرفوضة\n` +
+      `السبب: ${raison}\n` +
+      `ملاحظة: ${note || '—'}`
+    )
+    charger()
+  }
+
   if (erreur) return <p style={{ color: 'red', padding: 16 }}>{erreur}</p>
   if (!info) return <p style={{ padding: 16 }}>جاري التحميل...</p>
+
+  const termine = info.statut === 'livree' || info.statut === 'refusee' || info.statut === 'annulee'
 
   return (
     <main style={{ padding: 16, maxWidth: 480, margin: '0 auto' }}>
@@ -68,20 +122,64 @@ export default function Livreur() {
         </button>
       )}
 
-      <button
-        onClick={() => changer('en_route')}
-        disabled={occupe || info.statut === 'en_route' || info.statut === 'livree' || info.statut === 'en_attente'}
-        style={{ width: '100%', padding: 12, marginTop: 12 }}
-      >
-        في الطريق
-      </button>
-      <button
-        onClick={() => changer('livree')}
-        disabled={occupe || info.statut === 'livree' || info.statut === 'en_attente'}
-        style={{ width: '100%', padding: 12, marginTop: 8 }}
-      >
-        تم التوصيل
-      </button>
+      {!termine && info.statut !== 'en_attente' && (
+        <>
+          <button
+            onClick={() => changer('en_route')}
+            disabled={occupe || info.statut === 'en_route'}
+            style={{ width: '100%', padding: 12, marginTop: 12 }}
+          >
+            في الطريق
+          </button>
+
+          <div style={{ marginTop: 16, padding: 12, border: '1px solid #ccc' }}>
+            <label>
+              الزيادة حسب المسافة (DA):{' '}
+              <input
+                type="number"
+                min="0"
+                value={surplus}
+                onChange={e => setSurplus(e.target.value)}
+                style={{ width: 100, padding: 4 }}
+              />
+            </label>
+            <p style={{ margin: '8px 0' }}>
+              المبلغ المستلم: <strong>{info.total + (Number(surplus) || 0)} DA</strong>
+            </p>
+            <button
+              onClick={livrer}
+              disabled={occupe}
+              style={{ width: '100%', padding: 12 }}
+            >
+              تم الدفع والتوصيل
+            </button>
+          </div>
+
+          <div style={{ marginTop: 16, padding: 12, border: '1px solid #c99' }}>
+            <label style={{ display: 'block', marginBottom: 8 }}>
+              سبب الرفض:{' '}
+              <select value={raison} onChange={e => setRaison(e.target.value)}>
+                {RAISONS.map(r => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <input
+              placeholder="ملاحظة (اختيارية)"
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              style={{ width: '100%', padding: 6, boxSizing: 'border-box' }}
+            />
+            <button
+              onClick={refuser}
+              disabled={occupe}
+              style={{ width: '100%', padding: 12, marginTop: 8, background: '#fdd' }}
+            >
+              مرفوضة
+            </button>
+          </div>
+        </>
+      )}
     </main>
   )
 }
