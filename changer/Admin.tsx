@@ -20,6 +20,8 @@ type Commande = {
   commande_items: Ligne[]
 }
 
+type Livreur = { id: string; nom: string; telephone: string; zone: string; actif: boolean }
+
 const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
 
 const LIBELLES: Record<string, string> = {
@@ -52,6 +54,33 @@ async function verifierAdmin(userId: string): Promise<boolean> {
   return !error && !!data
 }
 
+function normaliser(t: string) {
+  return t
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/abdel|abdal|abdul|abdal|abd|abb/g, 'abd')
+}
+
+function trouverLivreur(adresse: string, livreurs: Livreur[]) {
+  const texte = normaliser(adresse)
+  return livreurs.find(l => l.actif && texte.includes(normaliser(l.zone))) ?? null
+}
+
+function lienLivreur(c: Commande, livreur: Livreur) {
+  const produits = c.commande_items
+    .map(l => `${l.produits?.nom ?? ''} × ${l.quantite}`)
+    .join('، ')
+  const texte =
+    `طلبية رقم ${c.numero}\n` +
+    `المحل: ${c.boutiques?.nom ?? '—'}\n` +
+    `العنوان: ${c.adresse_livraison}\n` +
+    `الهاتف: ${c.telephone_client ?? '—'}\n` +
+    `المنتجات: ${produits}\n` +
+    `المجموع: ${c.total} DA`
+  const numero = livreur.telephone.replace(/^0/, '213')
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
+}
+
 export default function Admin() {
   const [verification, setVerification] = useState(true)
   const [ok, setOk] = useState(false)
@@ -59,6 +88,7 @@ export default function Admin() {
   const [motDePasse, setMotDePasse] = useState('')
   const [erreurConnexion, setErreurConnexion] = useState<string | null>(null)
   const [commandes, setCommandes] = useState<Commande[]>([])
+  const [livreurs, setLivreurs] = useState<Livreur[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
   const [boutiqueChoisie, setBoutiqueChoisie] = useState<string>('toutes')
   const [statutChoisi, setStatutChoisi] = useState<string>('tous')
@@ -87,8 +117,16 @@ export default function Admin() {
     else setCommandes((data as unknown as Commande[]) ?? [])
   }
 
+  async function chargerLivreurs() {
+    const { data } = await supabase.from('livreurs').select('id, nom, telephone, zone, actif')
+    setLivreurs((data as Livreur[]) ?? [])
+  }
+
   useEffect(() => {
-    if (ok) charger()
+    if (ok) {
+      charger()
+      chargerLivreurs()
+    }
   }, [ok])
 
   async function changerStatut(id: string, statut: string) {
@@ -189,35 +227,59 @@ export default function Admin() {
 
       {commandesAffichees.length === 0 && <p>ما كاينش طلبيات.</p>}
 
-      {commandesAffichees.map(c => (
-        <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
-          <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
-          <p><strong>رقم الطلبية: {c.numero}</strong></p>
-          <p>
-            <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
-          </p>
-          <p>العنوان: {c.adresse_livraison}</p>
-          <p>الهاتف: {c.telephone_client ?? '—'}</p>
-          <p>المجموع: {c.total} DA</p>
+      {commandesAffichees.map(c => {
+        const livreur = trouverLivreur(c.adresse_livraison, livreurs)
+        return (
+          <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
+            <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
+            <p><strong>رقم الطلبية: {c.numero}</strong></p>
+            <p>
+              <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
+            </p>
+            <p>العنوان: {c.adresse_livraison}</p>
+            <p>الهاتف: {c.telephone_client ?? '—'}</p>
+            <p>المجموع: {c.total} DA</p>
 
-          <ul>
-            {c.commande_items.map((l, i) => (
-              <li key={i}>
-                {l.produits?.nom} × {l.quantite} ({l.prix_unitaire} DA)
-              </li>
-            ))}
-          </ul>
-
-          <label>
-            الحالة:{' '}
-            <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
-              {STATUTS.map(s => (
-                <option key={s} value={s}>{LIBELLES[s]}</option>
+            <ul>
+              {c.commande_items.map((l, i) => (
+                <li key={i}>
+                  {l.produits?.nom} × {l.quantite} ({l.prix_unitaire} DA)
+                </li>
               ))}
-            </select>
-          </label>
-        </section>
-      ))}
+            </ul>
+
+            {livreur ? (
+              <a href={lienLivreur(c, livreur)} target="_blank" rel="noreferrer">
+                إرسال للموصّل ({livreur.nom})
+              </a>
+            ) : (
+              <div>
+                <p style={{ color: '#a00' }}>ما لقيناش موصّل تلقائياً. اختار:</p>
+                {livreurs.filter(l => l.actif).map(l => (
+                  <a
+                    key={l.id}
+                    href={lienLivreur(c, l)}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ marginRight: 12 }}
+                  >
+                    إرسال لـ {l.nom}
+                  </a>
+                ))}
+              </div>
+            )}
+
+            <label style={{ display: 'block', marginTop: 8 }}>
+              الحالة:{' '}
+              <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
+                {STATUTS.map(s => (
+                  <option key={s} value={s}>{LIBELLES[s]}</option>
+                ))}
+              </select>
+            </label>
+          </section>
+        )
+      })}
     </main>
   )
 }
