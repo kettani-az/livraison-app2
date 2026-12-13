@@ -1,0 +1,17 @@
+Superette Moh Prom: https://livraison-dz.vercel.app/superette-moh-prom
+Superette Sido: https://livraison-dz.vercel.app/superette-sido
+Quanquerie 01: https://livraison-dz.vercel.app/quanquerie-01
+Bolangier Baraka: https://livraison-dz.vercel.app/bolangier-baraka
+Televiseur Center: https://livraison-dz.vercel.app/televiseur-center
+
+لمتابعة الزبون لطلبيته:
+
+https://livraison-dz.vercel.app/suivi
+
+للإدارة (الأدمين):
+
+https://livraison-dz.vercel.app/admin
+
+للموصّل (رابط خاص بكل طلبية):
+
+https://livraison-dz.vercel.app/livreur/<token

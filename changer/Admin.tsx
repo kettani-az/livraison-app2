@@ -40,6 +40,13 @@ const LIBELLES: Record<string, string> = {
   refusee: 'مرفوضة',
 }
 
+const MESSAGES_CLIENT: Record<string, string> = {
+  acceptee: 'تم قبول طلبيتك، وجاري تجهيزها.',
+  en_route: 'طلبيتك في الطريق إليك.',
+  livree: 'تم توصيل طلبيتك، شكراً لك!',
+  refusee: 'تعذّر توصيل طلبيتك، تواصل مع المحل لمعرفة التفاصيل.',
+}
+
 const COLONNES = [
   'id',
   'numero',
@@ -95,6 +102,15 @@ function lienLivreur(c: Commande, livreur: Livreur) {
     `المجموع: ${c.total} DA\n\n` +
     `لتحديث الحالة: ${lienSuivi}`
   const numero = livreur.telephone.replace(/^0/, '213')
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
+}
+
+function lienClient(c: Commande) {
+  const texte =
+    `طلبيتك رقم ${c.numero}\n` +
+    (MESSAGES_CLIENT[c.statut] ?? '') +
+    `\n\nتتبع طلبيتك: ${window.location.origin}/suivi`
+  const numero = (c.telephone_client ?? '').replace(/^0/, '213')
   return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
 }
 
@@ -299,6 +315,12 @@ export default function Admin() {
                   </a>
                 ))}
               </div>
+            )}
+
+            {MESSAGES_CLIENT[c.statut] && c.telephone_client && (
+              <a href={lienClient(c)} target="_blank" rel="noreferrer" style={{ display: 'block', marginTop: 8 }}>
+                إرسال للزبون
+              </a>
             )}
 
             <label style={{ display: 'block', marginTop: 8 }}>
