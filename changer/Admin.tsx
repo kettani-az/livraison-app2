@@ -9,6 +9,7 @@ type Ligne = {
 
 type Commande = {
   id: string
+  numero: number
   boutique_id: string
   boutiques: { nom: string } | null
   adresse_livraison: string
@@ -21,8 +22,17 @@ type Commande = {
 
 const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee']
 
+const LIBELLES: Record<string, string> = {
+  en_attente: 'في الانتظار',
+  acceptee: 'مقبولة',
+  en_route: 'في الطريق',
+  livree: 'تم التوصيل',
+  annulee: 'ملغاة',
+}
+
 const COLONNES = [
   'id',
+  'numero',
   'boutique_id',
   'adresse_livraison',
   'telephone_client',
@@ -51,6 +61,7 @@ export default function Admin() {
   const [commandes, setCommandes] = useState<Commande[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
   const [boutiqueChoisie, setBoutiqueChoisie] = useState<string>('toutes')
+  const [statutChoisi, setStatutChoisi] = useState<string>('tous')
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
@@ -120,10 +131,10 @@ export default function Admin() {
     ).entries()
   )
 
-  const commandesAffichees =
-    boutiqueChoisie === 'toutes'
-      ? commandes
-      : commandes.filter(c => c.boutique_id === boutiqueChoisie)
+  const commandesAffichees = commandes.filter(c =>
+    (boutiqueChoisie === 'toutes' || c.boutique_id === boutiqueChoisie) &&
+    (statutChoisi === 'tous' || c.statut === statutChoisi)
+  )
 
   if (verification) {
     return <p style={{ padding: 16 }}>جاري التحقق...</p>
@@ -169,11 +180,19 @@ export default function Admin() {
         ))}
       </select>
 
+      <select value={statutChoisi} onChange={e => setStatutChoisi(e.target.value)}>
+        <option value="tous">كل الحالات</option>
+        {STATUTS.map(s => (
+          <option key={s} value={s}>{LIBELLES[s]}</option>
+        ))}
+      </select>
+
       {commandesAffichees.length === 0 && <p>ما كاينش طلبيات.</p>}
 
       {commandesAffichees.map(c => (
         <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
           <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
+          <p><strong>رقم الطلبية: {c.numero}</strong></p>
           <p>
             <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
           </p>
@@ -193,7 +212,7 @@ export default function Admin() {
             الحالة:{' '}
             <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
               {STATUTS.map(s => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>{LIBELLES[s]}</option>
               ))}
             </select>
           </label>

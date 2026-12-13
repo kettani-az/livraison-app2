@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 
 type Produit = { id: string; nom: string; prix: number }
-type Boutique = { id: string; nom: string; adresse: string | null; telephone: string | null; produits: Produit[] }
+type Boutique = {
+  id: string
+  nom: string
+  adresse: string | null
+  telephone: string | null
+  min_livraison_gratuite: number
+  frais_livraison: number
+  produits: Produit[]
+}
 type LignePanier = {
   produit: Produit
   boutique_id: string
@@ -12,8 +20,19 @@ type LignePanier = {
 
 const WHATSAPP_NUMERO = '213659286651'
 
+const ZONES_SERVIES = ['sidi abdellah', 'sidiabdellah', 'sidi abdallah', 'سيدي عبد الله', 'سيدي عبدالله']
+
+function zoneDesservie(adresse: string) {
+  const texte = adresse.toLowerCase().replace(/\s+/g, '')
+  return ZONES_SERVIES.some(z => texte.includes(z.replace(/\s+/g, '')))
+}
+
 function totalLignes(lignes: LignePanier[]) {
   return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
+}
+
+function fraisPour(sousTotal: number, b: { min_livraison_gratuite: number; frais_livraison: number }) {
+  return sousTotal >= b.min_livraison_gratuite ? 0 : b.frais_livraison
 }
 
 function grouperParBoutique(panier: LignePanier[]) {
@@ -52,7 +71,7 @@ export default function App() {
   useEffect(() => {
     supabase
       .from('boutiques')
-      .select('id, nom, adresse, telephone, produits(id, nom, prix)')
+      .select('id, nom, adresse, telephone, min_livraison_gratuite, frais_livraison, produits(id, nom, prix)')
       .then(({ data, error }) => {
         if (error) return setErreur(error.message)
         const tous = (data as Boutique[]) ?? []
@@ -90,6 +109,12 @@ export default function App() {
   const total = totalLignes(panier)
   const groupes = grouperParBoutique(panier)
 
+  const fraisTotal = groupes.reduce((somme, g) => {
+    const b = boutiques.find(x => x.id === g.id)
+    const sous = totalLignes(g.lignes)
+    return somme + (b ? fraisPour(sous, b) : 0)
+  }, 0)
+
   async function confirmer() {
     setMessage(null)
     setLienWhatsapp(null)
@@ -101,6 +126,9 @@ export default function App() {
 
     for (const g of groupes) {
       const commandeId = crypto.randomUUID()
+      const b = boutiques.find(x => x.id === g.id)
+      const sous = totalLignes(g.lignes)
+      const frais = b ? fraisPour(sous, b) : 0
 
       const { data: nouvelle, error } = await supabase
         .from('commandes')
@@ -109,7 +137,7 @@ export default function App() {
           boutique_id: g.id,
           adresse_livraison: adresse,
           telephone_client: telephoneClient,
-          total: totalLignes(g.lignes),
+          total: sous + frais,
         })
         .select('numero')
         .single()
@@ -153,6 +181,9 @@ export default function App() {
               </p>
             )}
             <p>{b.adresse}</p>
+            <p style={{ color: '#555' }}>
+              التوصيل مجاني من {b.min_livraison_gratuite} DA، وإلا {b.frais_livraison} DA
+            </p>
             <ul>
               {b.produits.map(p => (
                 <li key={p.id} style={{ marginBottom: 6 }}>
@@ -169,34 +200,51 @@ export default function App() {
         <h2>السلة</h2>
         {panier.length === 0 && <p>السلة خاوية.</p>}
 
-        {groupes.map(g => (
-          <div key={g.id} style={{ marginBottom: 12 }}>
-            <strong>{g.nom}</strong>
-            <ul>
-              {g.lignes.map(l => (
-                <li key={l.produit.id} style={{ marginBottom: 8 }}>
-                  {l.produit.nom}{' '}
-                  <button onClick={() => retirer(l.produit.id)}>−</button>
-                  <strong style={{ margin: '0 8px' }}>{l.quantite}</strong>
-                  <button onClick={() => ajouterDepuisPanier(l.produit.id)}>+</button>
-                  <span style={{ marginLeft: 8 }}>
-                    ({Number(l.produit.prix) * l.quantite} DA)
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p>المجموع: {totalLignes(g.lignes)} DA</p>
-          </div>
-        ))}
+        {groupes.map(g => {
+          const b = boutiques.find(x => x.id === g.id)
+          const sous = totalLignes(g.lignes)
+          const frais = b ? fraisPour(sous, b) : 0
+          const manque = b && frais > 0 ? b.min_livraison_gratuite - sous : 0
+          return (
+            <div key={g.id} style={{ marginBottom: 12 }}>
+              <strong>{g.nom}</strong>
+              <ul>
+                {g.lignes.map(l => (
+                  <li key={l.produit.id} style={{ marginBottom: 8 }}>
+                    {l.produit.nom}{' '}
+                    <button onClick={() => retirer(l.produit.id)}>−</button>
+                    <strong style={{ margin: '0 8px' }}>{l.quantite}</strong>
+                    <button onClick={() => ajouterDepuisPanier(l.produit.id)}>+</button>
+                    <span style={{ marginLeft: 8 }}>
+                      ({Number(l.produit.prix) * l.quantite} DA)
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p>المجموع: {sous} DA</p>
+              <p>التوصيل: {frais === 0 ? 'مجاني' : `${frais} DA`}</p>
+              {manque > 0 && (
+                <p style={{ color: '#a50' }}>
+                  زيد {manque} DA باش يولي التوصيل مجاني
+                </p>
+              )}
+            </div>
+          )
+        })}
 
-        <p><strong>المجموع الكلي: {total} DA</strong></p>
+        <p><strong>المجموع الكلي: {total + fraisTotal} DA</strong></p>
 
         <input
-          placeholder="عنوان التوصيل"
+          placeholder="عنوانك (اختياري التفاصيل)"
           value={adresse}
           onChange={e => setAdresse(e.target.value)}
           style={{ width: '100%', padding: 6, marginTop: 8, boxSizing: 'border-box' }}
         />
+        {adresse.trim() && !zoneDesservie(adresse) && (
+          <p style={{ color: '#a50', fontSize: 13, margin: '4px 0 0' }}>
+            ملاحظة: التوصيل حالياً لسيدي عبد الله.
+          </p>
+        )}
         <input
           placeholder="رقم هاتفك (إجباري)"
           value={telephoneClient}

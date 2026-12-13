@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 
 type Produit = { id: string; nom: string; prix: number }
-type Boutique = { id: string; nom: string; adresse: string | null; telephone: string | null; produits: Produit[] }
+type Boutique = {
+  id: string
+  nom: string
+  adresse: string | null
+  telephone: string | null
+  min_livraison_gratuite: number
+  frais_livraison: number
+  produits: Produit[]
+}
 type LignePanier = {
   produit: Produit
   boutique_id: string
@@ -10,8 +18,14 @@ type LignePanier = {
   quantite: number
 }
 
+const WHATSAPP_NUMERO = '213659286651'
+
 function totalLignes(lignes: LignePanier[]) {
   return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
+}
+
+function fraisPour(sousTotal: number, b: { min_livraison_gratuite: number; frais_livraison: number }) {
+  return sousTotal >= b.min_livraison_gratuite ? 0 : b.frais_livraison
 }
 
 function grouperParBoutique(panier: LignePanier[]) {
@@ -45,11 +59,12 @@ export default function App() {
   const [adresse, setAdresse] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [telephoneClient, setTelephoneClient] = useState('')
+  const [lienWhatsapp, setLienWhatsapp] = useState<string | null>(null)
 
   useEffect(() => {
     supabase
       .from('boutiques')
-      .select('id, nom, adresse, telephone, produits(id, nom, prix)')
+      .select('id, nom, adresse, telephone, min_livraison_gratuite, frais_livraison, produits(id, nom, prix)')
       .then(({ data, error }) => {
         if (error) return setErreur(error.message)
         const tous = (data as Boutique[]) ?? []
@@ -87,23 +102,41 @@ export default function App() {
   const total = totalLignes(panier)
   const groupes = grouperParBoutique(panier)
 
+  const fraisTotal = groupes.reduce((somme, g) => {
+    const b = boutiques.find(x => x.id === g.id)
+    const sous = totalLignes(g.lignes)
+    return somme + (b ? fraisPour(sous, b) : 0)
+  }, 0)
+
   async function confirmer() {
     setMessage(null)
+    setLienWhatsapp(null)
     if (panier.length === 0) return setMessage('السلة خاوية.')
     if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
     if (!telephoneClient.trim()) return setMessage('دخل رقم الهاتف.')
 
+    const numeros: number[] = []
+
     for (const g of groupes) {
       const commandeId = crypto.randomUUID()
+      const b = boutiques.find(x => x.id === g.id)
+      const sous = totalLignes(g.lignes)
+      const frais = b ? fraisPour(sous, b) : 0
 
-      const { error } = await supabase.from('commandes').insert({
-        id: commandeId,
-        boutique_id: g.id,
-        adresse_livraison: adresse,
-        telephone_client: telephoneClient,
-        total: totalLignes(g.lignes),
-      })
+      const { data: nouvelle, error } = await supabase
+        .from('commandes')
+        .insert({
+          id: commandeId,
+          boutique_id: g.id,
+          adresse_livraison: adresse,
+          telephone_client: telephoneClient,
+          total: sous + frais,
+        })
+        .select('numero')
+        .single()
+
       if (error) return setMessage('خطأ: ' + error.message)
+      if (nouvelle) numeros.push(nouvelle.numero)
 
       const items = g.lignes.map(l => ({
         commande_id: commandeId,
@@ -116,14 +149,14 @@ export default function App() {
       if (errItems) return setMessage('خطأ: ' + errItems.message)
     }
 
+    const liste = numeros.join(', ')
+    const texte = 'طلبيتي رقم ' + liste + ' تأكدت. نحب نعرف حالتها.'
+    setLienWhatsapp(`https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(texte)}`)
+
     setPanier([])
     setAdresse('')
     setTelephoneClient('')
-    setMessage(
-      groupes.length > 1
-        ? `تسجلات ${groupes.length} طلبيات (وحدة لكل محل). شكرا!`
-        : 'تسجلات الطلبية. شكرا!'
-    )
+    setMessage(`تسجلات الطلبية رقم: ${liste}`)
   }
 
   if (erreur) return <p style={{ color: 'red', padding: 16 }}>خطأ: {erreur}</p>
@@ -135,13 +168,15 @@ export default function App() {
         {boutiques.map(b => (
           <section key={b.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
             <h1>{b.nom}</h1>
-                        {b.telephone && (
+            {b.telephone && (
               <p style={{ margin: '4px 0', color: '#555' }}>
                 📞 {b.telephone}
               </p>
             )}
             <p>{b.adresse}</p>
-            
+            <p style={{ color: '#555' }}>
+              التوصيل مجاني من {b.min_livraison_gratuite} DA، وإلا {b.frais_livraison} DA
+            </p>
             <ul>
               {b.produits.map(p => (
                 <li key={p.id} style={{ marginBottom: 6 }}>
@@ -158,27 +193,39 @@ export default function App() {
         <h2>السلة</h2>
         {panier.length === 0 && <p>السلة خاوية.</p>}
 
-        {groupes.map(g => (
-          <div key={g.id} style={{ marginBottom: 12 }}>
-            <strong>{g.nom}</strong>
-            <ul>
-              {g.lignes.map(l => (
-                <li key={l.produit.id} style={{ marginBottom: 8 }}>
-                  {l.produit.nom}{' '}
-                  <button onClick={() => retirer(l.produit.id)}>−</button>
-                  <strong style={{ margin: '0 8px' }}>{l.quantite}</strong>
-                  <button onClick={() => ajouterDepuisPanier(l.produit.id)}>+</button>
-                  <span style={{ marginLeft: 8 }}>
-                    ({Number(l.produit.prix) * l.quantite} DA)
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p>المجموع: {totalLignes(g.lignes)} DA</p>
-          </div>
-        ))}
+        {groupes.map(g => {
+          const b = boutiques.find(x => x.id === g.id)
+          const sous = totalLignes(g.lignes)
+          const frais = b ? fraisPour(sous, b) : 0
+          const manque = b && frais > 0 ? b.min_livraison_gratuite - sous : 0
+          return (
+            <div key={g.id} style={{ marginBottom: 12 }}>
+              <strong>{g.nom}</strong>
+              <ul>
+                {g.lignes.map(l => (
+                  <li key={l.produit.id} style={{ marginBottom: 8 }}>
+                    {l.produit.nom}{' '}
+                    <button onClick={() => retirer(l.produit.id)}>−</button>
+                    <strong style={{ margin: '0 8px' }}>{l.quantite}</strong>
+                    <button onClick={() => ajouterDepuisPanier(l.produit.id)}>+</button>
+                    <span style={{ marginLeft: 8 }}>
+                      ({Number(l.produit.prix) * l.quantite} DA)
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p>المجموع: {sous} DA</p>
+              <p>التوصيل: {frais === 0 ? 'مجاني' : `${frais} DA`}</p>
+              {manque > 0 && (
+                <p style={{ color: '#a50' }}>
+                  زيد {manque} DA باش يولي التوصيل مجاني
+                </p>
+              )}
+            </div>
+          )
+        })}
 
-        <p><strong>المجموع الكلي: {total} DA</strong></p>
+        <p><strong>المجموع الكلي: {total + fraisTotal} DA</strong></p>
 
         <input
           placeholder="عنوان التوصيل"
@@ -196,6 +243,16 @@ export default function App() {
           تأكيد الطلبية
         </button>
         {message && <p style={{ marginTop: 8 }}>{message}</p>}
+        {lienWhatsapp && (
+          <a
+            href={lienWhatsapp}
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: 'block', marginTop: 8 }}
+          >
+            إرسال عبر واتساب
+          </a>
+        )}
       </aside>
     </main>
   )
