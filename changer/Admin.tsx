@@ -22,6 +22,7 @@ type Commande = {
   montant_encaisse: number | null
   raison_refus: string | null
   note_livreur: string | null
+  feedback_client: string | null
   frais_livraison_base: number | null
   commande_items: Ligne[]
 }
@@ -53,6 +54,7 @@ const COLONNES = [
   'montant_encaisse',
   'raison_refus',
   'note_livreur',
+  'feedback_client',
   'frais_livraison_base',
   'boutiques(nom)',
   'commande_items(quantite, prix_unitaire, produits(nom))',
@@ -262,6 +264,11 @@ export default function Admin() {
               <p style={{ color: '#a00' }}>
                 <strong>مرفوضة:</strong> {c.raison_refus}
                 {c.note_livreur ? ` — ${c.note_livreur}` : ''}
+              </p>
+            )}
+            {c.feedback_client && (
+              <p style={{ background: '#eef', padding: 8 }}>
+                <strong>رأي الزبون:</strong> {c.feedback_client}
               </p>
             )}
 
