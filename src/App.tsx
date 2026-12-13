@@ -20,13 +20,6 @@ type LignePanier = {
 
 const WHATSAPP_NUMERO = '213659286651'
 
-const ZONES_SERVIES = ['sidi abdellah', 'sidiabdellah', 'sidi abdallah', 'سيدي عبد الله', 'سيدي عبدالله']
-
-function zoneDesservie(adresse: string) {
-  const texte = adresse.toLowerCase().replace(/\s+/g, '')
-  return ZONES_SERVIES.some(z => texte.includes(z.replace(/\s+/g, '')))
-}
-
 function totalLignes(lignes: LignePanier[]) {
   return lignes.reduce((somme, l) => somme + Number(l.produit.prix) * l.quantite, 0)
 }
