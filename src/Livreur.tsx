@@ -58,16 +58,26 @@ export default function Livreur() {
       <p><strong>المجموع:</strong> {info.total} DA</p>
       <p><strong>الحالة الحالية:</strong> {LIBELLES[info.statut] ?? info.statut}</p>
 
+      {info.statut === 'en_attente' && (
+        <button
+          onClick={() => changer('acceptee')}
+          disabled={occupe}
+          style={{ width: '100%', padding: 12, marginTop: 12 }}
+        >
+          قبول الطلبية
+        </button>
+      )}
+
       <button
         onClick={() => changer('en_route')}
-        disabled={occupe || info.statut === 'en_route' || info.statut === 'livree'}
+        disabled={occupe || info.statut === 'en_route' || info.statut === 'livree' || info.statut === 'en_attente'}
         style={{ width: '100%', padding: 12, marginTop: 12 }}
       >
         في الطريق
       </button>
       <button
         onClick={() => changer('livree')}
-        disabled={occupe || info.statut === 'livree'}
+        disabled={occupe || info.statut === 'livree' || info.statut === 'en_attente'}
         style={{ width: '100%', padding: 12, marginTop: 8 }}
       >
         تم التوصيل
