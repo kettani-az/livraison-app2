@@ -114,6 +114,14 @@ function lienClient(c: Commande) {
   return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
 }
 
+function estAujourdhui(date: string) {
+  const d = new Date(date)
+  const maintenant = new Date()
+  return d.getDate() === maintenant.getDate() &&
+    d.getMonth() === maintenant.getMonth() &&
+    d.getFullYear() === maintenant.getFullYear()
+}
+
 export default function Admin() {
   const [verification, setVerification] = useState(true)
   const [ok, setOk] = useState(false)
@@ -207,6 +215,14 @@ export default function Admin() {
     (statutChoisi === 'tous' || c.statut === statutChoisi)
   )
 
+  const commandesDuJour = commandes.filter(c => estAujourdhui(c.created_at))
+  const nbAujourdhui = commandesDuJour.length
+  const montantAujourdhui = commandesDuJour.reduce(
+    (somme, c) => somme + (c.montant_encaisse ?? 0),
+    0
+  )
+  const nbRefusees = commandes.filter(c => c.statut === 'refusee').length
+
   if (verification) {
     return <p style={{ padding: 16 }}>جاري التحقق...</p>
   }
@@ -242,6 +258,21 @@ export default function Admin() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>الطلبيات</h1>
         <button onClick={deconnecter}>خروج</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 16, margin: '12px 0', flexWrap: 'wrap' }}>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 140 }}>
+          <strong>طلبيات اليوم</strong>
+          <p style={{ fontSize: 22, margin: '4px 0' }}>{nbAujourdhui}</p>
+        </div>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 140 }}>
+          <strong>المبلغ المستلم اليوم</strong>
+          <p style={{ fontSize: 22, margin: '4px 0' }}>{montantAujourdhui} DA</p>
+        </div>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 140 }}>
+          <strong>المرفوضة</strong>
+          <p style={{ fontSize: 22, margin: '4px 0' }}>{nbRefusees}</p>
+        </div>
       </div>
 
       <select value={boutiqueChoisie} onChange={e => setBoutiqueChoisie(e.target.value)}>

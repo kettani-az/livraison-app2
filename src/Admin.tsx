@@ -133,6 +133,7 @@ export default function Admin() {
   const [erreur, setErreur] = useState<string | null>(null)
   const [boutiqueChoisie, setBoutiqueChoisie] = useState<string>('toutes')
   const [statutChoisi, setStatutChoisi] = useState<string>('tous')
+  const [recherche, setRecherche] = useState('')
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
@@ -212,7 +213,10 @@ export default function Admin() {
 
   const commandesAffichees = commandes.filter(c =>
     (boutiqueChoisie === 'toutes' || c.boutique_id === boutiqueChoisie) &&
-    (statutChoisi === 'tous' || c.statut === statutChoisi)
+    (statutChoisi === 'tous' || c.statut === statutChoisi) &&
+    (recherche.trim() === '' ||
+      String(c.numero).includes(recherche.trim()) ||
+      (c.telephone_client ?? '').includes(recherche.trim()))
   )
 
   const commandesDuJour = commandes.filter(c => estAujourdhui(c.created_at))
@@ -274,6 +278,13 @@ export default function Admin() {
           <p style={{ fontSize: 22, margin: '4px 0' }}>{nbRefusees}</p>
         </div>
       </div>
+
+      <input
+        placeholder="بحث برقم الطلبية أو الهاتف"
+        value={recherche}
+        onChange={e => setRecherche(e.target.value)}
+        style={{ width: '100%', padding: 8, margin: '8px 0', boxSizing: 'border-box' }}
+      />
 
       <select value={boutiqueChoisie} onChange={e => setBoutiqueChoisie(e.target.value)}>
         <option value="toutes">كل المحلات</option>
