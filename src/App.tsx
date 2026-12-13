@@ -120,6 +120,7 @@ export default function App() {
     setLienWhatsapp(null)
     if (panier.length === 0) return setMessage('السلة خاوية.')
     if (!adresse.trim()) return setMessage('دخل عنوان التوصيل.')
+    if (!zoneDesservie(adresse)) return setMessage('حالياً كانوا نوصلو غير لسيدي عبد الله.')
     if (!telephoneClient.trim()) return setMessage('دخل رقم الهاتف.')
 
     const numeros: number[] = []
@@ -130,21 +131,17 @@ export default function App() {
       const sous = totalLignes(g.lignes)
       const frais = b ? fraisPour(sous, b) : 0
 
-      const { data: nouvelle, error } = await supabase
-        .from('commandes')
-        .insert({
-          id: commandeId,
-          boutique_id: g.id,
-          adresse_livraison: adresse,
-          telephone_client: telephoneClient,
-          total: sous + frais,
-          frais_livraison_base: frais,
-        })
-        .select('numero')
-        .single()
+      const { data: numero, error } = await supabase.rpc('creer_commande', {
+        p_id: commandeId,
+        p_boutique: g.id,
+        p_adresse: adresse,
+        p_telephone: telephoneClient,
+        p_total: sous + frais,
+        p_frais: frais,
+      })
 
       if (error) return setMessage('خطأ: ' + error.message)
-      if (nouvelle) numeros.push(nouvelle.numero)
+      if (numero) numeros.push(numero as number)
 
       const items = g.lignes.map(l => ({
         commande_id: commandeId,
