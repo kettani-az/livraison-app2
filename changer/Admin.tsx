@@ -98,11 +98,6 @@ function totalFinal(c: Commande) {
   return c.total + (c.surplus_livraison ?? 0)
 }
 
-// فلوس الموزّع = نفس الحساب العام
-function argentLivreur(c: Commande) {
-  return totalFinal(c)
-}
-
 function lienLivreur(c: Commande, livreur: Livreur) {
   const produits = c.commande_items
     .map(l => `${l.produits?.nom ?? ''} × ${l.quantite}`)
@@ -129,6 +124,10 @@ function lienClient(c: Commande) {
   return `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`
 }
 
+function lienCarte(adresse: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresse)}`
+}
+
 function estAujourdhui(date: string) {
   const d = new Date(date)
   const maintenant = new Date()
@@ -137,8 +136,17 @@ function estAujourdhui(date: string) {
     d.getFullYear() === maintenant.getFullYear()
 }
 
+function statsLivreur(commandes: Commande[]) {
+  const livrees = commandes.filter(c => c.statut === 'livree')
+  return {
+    nbLivrees: livrees.length,
+    montant: livrees.reduce((somme, c) => somme + (c.montant_encaisse ?? 0), 0),
+    nbRefusees: commandes.filter(c => c.statut === 'refusee').length,
+  }
+}
+
 function exporterCsv(lignes: Commande[]) {
-  const entete = ['numero', 'date', 'boutique', 'adresse', 'telephone', 'total', 'frais_livraison', 'surplus', 'montant_encaisse', 'statut', 'raison_refus']
+  const entete = ['numero', 'date', 'boutique', 'adresse', 'telephone', 'produits', 'livraison', 'surplus', 'total_final', 'montant_encaisse', 'statut', 'raison_refus', 'feedback_client']
   const echapper = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const corps = lignes.map(c => [
     c.numero,
@@ -149,9 +157,11 @@ function exporterCsv(lignes: Commande[]) {
     c.total - fraisBase(c),
     fraisBase(c),
     c.surplus_livraison ?? 0,
+    totalFinal(c),
     c.montant_encaisse ?? '',
     LIBELLES[c.statut] ?? c.statut,
     c.raison_refus ?? '',
+    c.feedback_client ?? '',
   ].map(echapper).join(';'))
   const contenu = '\uFEFF' + [entete.join(';'), ...corps].join('\n')
   const blob = new Blob([contenu], { type: 'text/csv;charset=utf-8;' })
@@ -267,6 +277,7 @@ export default function Admin() {
     0
   )
   const nbRefusees = commandes.filter(c => c.statut === 'refusee').length
+  const statsLiv = statsLivreur(commandes)
 
   if (verification) {
     return <p style={{ padding: 16 }}>جاري التحقق...</p>
@@ -321,6 +332,12 @@ export default function Admin() {
           <strong>المرفوضة</strong>
           <p style={{ fontSize: 22, margin: '4px 0' }}>{nbRefusees}</p>
         </div>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 160 }}>
+          <strong>إحصائيات الموصّل</strong>
+          <p style={{ margin: '4px 0' }}>المسلّمة: {statsLiv.nbLivrees}</p>
+          <p style={{ margin: '4px 0' }}>المستلم: {statsLiv.montant} DA</p>
+          <p style={{ margin: '4px 0' }}>المرفوضة: {statsLiv.nbRefusees}</p>
+        </div>
       </div>
 
       <input
@@ -356,12 +373,15 @@ export default function Admin() {
               <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
             </p>
             <p>العنوان: {c.adresse_livraison}</p>
+            <a href={lienCarte(c.adresse_livraison)} target="_blank" rel="noreferrer" style={{ display: 'block' }}>
+              فتح الخريطة
+            </a>
             <p>الهاتف: {c.telephone_client ?? '—'}</p>
             <p>المنتجات: {c.total - fraisBase(c)} DA</p>
             <p>التوصيل: {fraisBase(c)} DA</p>
             {c.surplus_livraison ? <p>زيادة التوصيل: {c.surplus_livraison} DA</p> : null}
             <p><strong>الحساب العام: {totalFinal(c)} DA</strong></p>
-            <p><strong>فلوس الموزّع: {argentLivreur(c)} DA</strong></p>
+            <p><strong>فلوس الموزّع: {totalFinal(c)} DA</strong></p>
             {c.montant_encaisse != null && (
               <p><strong>المبلغ المستلم: {c.montant_encaisse} DA</strong></p>
             )}

@@ -6,6 +6,7 @@ type Ligne = { quantite: number; prix_unitaire: number; produits: { nom: string 
 type Commande = {
   id: string
   numero: number
+  numero_boutique: number | null
   adresse_livraison: string
   telephone_client: string | null
   total: number
@@ -23,7 +24,7 @@ const LIBELLES: Record<string, string> = {
   refusee: 'مرفوضة',
 }
 
-const COLONNES = 'id, numero, adresse_livraison, telephone_client, total, statut, created_at, commande_items(quantite, prix_unitaire, produits(nom))'
+const COLONNES = 'id, numero, numero_boutique, adresse_livraison, telephone_client, total, statut, created_at, commande_items(quantite, prix_unitaire, produits(nom))'
 
 // مجموع المنتجات فقط (بدون التوصيل)
 function produitsSeuls(c: Commande) {
@@ -131,7 +132,7 @@ export default function Boutique() {
 
       {commandes.map(c => (
         <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
-          <p><strong>رقم الطلبية: {c.numero}</strong></p>
+          <p><strong>رقم الطلبية: {c.numero_boutique ?? c.numero}</strong></p>
           <p>{new Date(c.created_at).toLocaleString('fr-DZ')}</p>
           <p>العنوان: {c.adresse_livraison}</p>
           <p>الهاتف: {c.telephone_client ?? '—'}</p>
