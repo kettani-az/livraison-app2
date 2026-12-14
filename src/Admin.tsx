@@ -146,7 +146,7 @@ function statsLivreur(commandes: Commande[]) {
 }
 
 function exporterCsv(lignes: Commande[]) {
-  const entete = ['numero', 'date', 'boutique', 'adresse', 'telephone', 'produits', 'livraison', 'surplus', 'total_final', 'montant_encaisse', 'statut', 'raison_refus']
+  const entete = ['numero', 'date', 'boutique', 'adresse', 'telephone', 'produits', 'livraison', 'surplus', 'total_final', 'montant_encaisse', 'statut', 'raison_refus', 'feedback_client']
   const echapper = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const corps = lignes.map(c => [
     c.numero,
@@ -161,6 +161,7 @@ function exporterCsv(lignes: Commande[]) {
     c.montant_encaisse ?? '',
     LIBELLES[c.statut] ?? c.statut,
     c.raison_refus ?? '',
+    c.feedback_client ?? '',
   ].map(echapper).join(';'))
   const contenu = '\uFEFF' + [entete.join(';'), ...corps].join('\n')
   const blob = new Blob([contenu], { type: 'text/csv;charset=utf-8;' })

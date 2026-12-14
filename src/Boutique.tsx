@@ -11,11 +11,8 @@ type Commande = {
   total: number
   statut: string
   created_at: string
-  frais_livraison_base: number | null
   commande_items: Ligne[]
 }
-
-const STATUTS = ['en_attente', 'acceptee', 'en_route', 'livree', 'annulee', 'refusee']
 
 const LIBELLES: Record<string, string> = {
   en_attente: 'في الانتظار',
@@ -26,7 +23,12 @@ const LIBELLES: Record<string, string> = {
   refusee: 'مرفوضة',
 }
 
-const COLONNES = 'id, numero, adresse_livraison, telephone_client, total, statut, created_at, frais_livraison_base, commande_items(quantite, prix_unitaire, produits(nom))'
+const COLONNES = 'id, numero, adresse_livraison, telephone_client, total, statut, created_at, commande_items(quantite, prix_unitaire, produits(nom))'
+
+// مجموع المنتجات فقط (بدون التوصيل)
+function produitsSeuls(c: Commande) {
+  return c.commande_items.reduce((somme, l) => somme + Number(l.prix_unitaire) * l.quantite, 0)
+}
 
 export default function Boutique() {
   const [ok, setOk] = useState(false)
@@ -69,11 +71,6 @@ export default function Boutique() {
     setCommandes([])
   }
 
-  async function changerStatut(id: string, statut: string) {
-    await supabase.from('commandes').update({ statut }).eq('id', id)
-    charger()
-  }
-
   if (verification) return <p style={{ padding: 16 }}>جاري التحقق...</p>
 
   if (!ok) {
@@ -110,9 +107,7 @@ export default function Boutique() {
           <p>{new Date(c.created_at).toLocaleString('fr-DZ')}</p>
           <p>العنوان: {c.adresse_livraison}</p>
           <p>الهاتف: {c.telephone_client ?? '—'}</p>
-          <p>المنتجات: {c.total - (c.frais_livraison_base ?? 0)} DA</p>
-          <p>التوصيل: {c.frais_livraison_base ?? 0} DA</p>
-          <p><strong>المجموع الكلي: {c.total} DA</strong></p>
+          <p><strong>المجموع: {produitsSeuls(c)} DA</strong></p>
 
           <ul>
             {c.commande_items.map((l, i) => (
@@ -120,14 +115,7 @@ export default function Boutique() {
             ))}
           </ul>
 
-          <label>
-            الحالة:{' '}
-            <select value={c.statut} onChange={e => changerStatut(c.id, e.target.value)}>
-              {STATUTS.map(s => (
-                <option key={s} value={s}>{LIBELLES[s]}</option>
-              ))}
-            </select>
-          </label>
+          <p><strong>الحالة: {LIBELLES[c.statut] ?? c.statut}</strong></p>
         </section>
       ))}
     </main>
