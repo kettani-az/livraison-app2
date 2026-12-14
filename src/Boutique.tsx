@@ -30,6 +30,12 @@ function produitsSeuls(c: Commande) {
   return c.commande_items.reduce((somme, l) => somme + Number(l.prix_unitaire) * l.quantite, 0)
 }
 
+function estAujourdhui(date: string) {
+  const d = new Date(date)
+  const m = new Date()
+  return d.getDate() === m.getDate() && d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear()
+}
+
 export default function Boutique() {
   const [ok, setOk] = useState(false)
   const [verification, setVerification] = useState(true)
@@ -92,11 +98,33 @@ export default function Boutique() {
     )
   }
 
+  const aujourdhui = commandes.filter(c => estAujourdhui(c.created_at))
+  const nbAujourdhui = aujourdhui.length
+  const montantAujourdhui = aujourdhui
+    .filter(c => c.statut === 'livree')
+    .reduce((somme, c) => somme + produitsSeuls(c), 0)
+  const nbRefusees = commandes.filter(c => c.statut === 'refusee').length
+
   return (
     <main style={{ padding: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>طلبيات المحل</h1>
         <button onClick={deconnecter}>خروج</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 16, margin: '12px 0', flexWrap: 'wrap' }}>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 140 }}>
+          <strong>طلبيات اليوم</strong>
+          <p style={{ fontSize: 22, margin: '4px 0' }}>{nbAujourdhui}</p>
+        </div>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 140 }}>
+          <strong>مبيعات اليوم (المسلّمة)</strong>
+          <p style={{ fontSize: 22, margin: '4px 0' }}>{montantAujourdhui} DA</p>
+        </div>
+        <div style={{ border: '1px solid #ccc', padding: 12, minWidth: 140 }}>
+          <strong>المرفوضة</strong>
+          <p style={{ fontSize: 22, margin: '4px 0' }}>{nbRefusees}</p>
+        </div>
       </div>
 
       {commandes.length === 0 && <p>ما كاينش طلبيات.</p>}
