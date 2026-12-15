@@ -11,6 +11,7 @@ type Commande = {
   id: string
   numero: number
   numero_boutique: number | null
+  livreur_id: string | null
   token: string | null
   boutique_id: string
   boutiques: { nom: string } | null
@@ -54,6 +55,7 @@ const COLONNES = [
   'numero_boutique',
   'token',
   'boutique_id',
+  'livreur_id',
   'adresse_livraison',
   'telephone_client',
   'total',
@@ -231,6 +233,16 @@ export default function Admin() {
     else charger()
   }
 
+  // يحفظ الموصّل في الطلبية عند الضغط على رابط الإرسال
+  async function assignerLivreur(commandeId: string, livreurId: string) {
+    const { error } = await supabase
+      .from('commandes')
+      .update({ livreur_id: livreurId })
+      .eq('id', commandeId)
+    if (error) setErreur(error.message)
+    else charger()
+  }
+
   async function connecter() {
     setErreurConnexion(null)
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -368,6 +380,7 @@ export default function Admin() {
 
       {commandesAffichees.map(c => {
         const livreur = trouverLivreur(c.adresse_livraison, livreurs)
+        const livreurAssigne = livreurs.find(x => x.id === c.livreur_id)
         return (
           <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
             <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
@@ -380,6 +393,7 @@ export default function Admin() {
               فتح الخريطة
             </a>
             <p>الهاتف: {c.telephone_client ?? '—'}</p>
+            {livreurAssigne && <p><strong>الموصّل: {livreurAssigne.nom}</strong></p>}
             <p>المنتجات: {c.total - fraisBase(c)} DA</p>
             <p>التوصيل: {fraisBase(c)} DA</p>
             {c.surplus_livraison ? <p>زيادة التوصيل: {c.surplus_livraison} DA</p> : null}
@@ -409,7 +423,12 @@ export default function Admin() {
             </ul>
 
             {livreur ? (
-              <a href={lienLivreur(c, livreur)} target="_blank" rel="noreferrer">
+              <a
+                href={lienLivreur(c, livreur)}
+                onClick={() => assignerLivreur(c.id, livreur.id)}
+                target="_blank"
+                rel="noreferrer"
+              >
                 إرسال للموصّل ({livreur.nom})
               </a>
             ) : (
@@ -419,6 +438,7 @@ export default function Admin() {
                   <a
                     key={l.id}
                     href={lienLivreur(c, l)}
+                    onClick={() => assignerLivreur(c.id, l.id)}
                     target="_blank"
                     rel="noreferrer"
                     style={{ marginRight: 12 }}

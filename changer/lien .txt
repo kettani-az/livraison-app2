@@ -15,3 +15,11 @@ https://livraison-dz.vercel.app/admin
 للموصّل (رابط خاص بكل طلبية):
 
 https://livraison-dz.vercel.app/livreur/<token
+https://livraison-dz.vercel.app/livreur/51750f066cb5e240f064d986c84e2a5a
+
+
+لوحة المحل (للمحل نفسه، بحسابه) هي:
+
+https://livraison-dz.vercel.app/boutique   email   sido@test.com
+mohprom@test.com
+f99ea039-6a33-4fce-8337-82ead1b3b867

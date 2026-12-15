@@ -10,6 +10,7 @@ type Ligne = {
 type Commande = {
   id: string
   numero: number
+  numero_boutique: number | null
   token: string | null
   boutique_id: string
   boutiques: { nom: string } | null
@@ -50,6 +51,7 @@ const MESSAGES_CLIENT: Record<string, string> = {
 const COLONNES = [
   'id',
   'numero',
+  'numero_boutique',
   'token',
   'boutique_id',
   'adresse_livraison',
@@ -146,10 +148,11 @@ function statsLivreur(commandes: Commande[]) {
 }
 
 function exporterCsv(lignes: Commande[]) {
-  const entete = ['numero', 'date', 'boutique', 'adresse', 'telephone', 'produits', 'livraison', 'surplus', 'total_final', 'montant_encaisse', 'statut', 'raison_refus', 'feedback_client']
+  const entete = ['numero', 'numero_boutique', 'date', 'boutique', 'adresse', 'telephone', 'produits', 'livraison', 'surplus', 'total_final', 'montant_encaisse', 'statut', 'raison_refus', 'feedback_client']
   const echapper = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const corps = lignes.map(c => [
     c.numero,
+    c.numero_boutique ?? '',
     new Date(c.created_at).toLocaleString('fr-DZ'),
     c.boutiques?.nom ?? '',
     c.adresse_livraison,
@@ -368,7 +371,7 @@ export default function Admin() {
         return (
           <section key={c.id} style={{ border: '1px solid #ccc', padding: 12, marginBottom: 16 }}>
             <p><strong>المحل: {c.boutiques?.nom ?? '—'}</strong></p>
-            <p><strong>رقم الطلبية: {c.numero}</strong></p>
+            <p><strong>رقم الطلبية: {c.numero_boutique ?? c.numero} ({c.boutiques?.nom})</strong></p>
             <p>
               <strong>{new Date(c.created_at).toLocaleString('fr-DZ')}</strong>
             </p>
